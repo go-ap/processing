@@ -71,7 +71,7 @@ func (i *inboxContentManagementTests) processingIsSuccessfulAndObjectMatches(ctx
 
 	st := Storage(WithLocalMocks(Author))
 	ms := Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))),
 	)
 
@@ -143,7 +143,7 @@ func (i *inboxContentManagementTests) theObjectIsFullyReplacedByTheActivitysObje
 
 	st := Storage(WithLocalMocks(Author))
 	ms := Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(
 			Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor)),
 			Handler(originalID, ServeItemHandler(t, nil, original)),
@@ -274,7 +274,7 @@ func (i *inboxContentManagementTests) theObjectIsReplacedWithATombstone(ctx cont
 
 	st := Storage(WithLocalMocks(Author, RemoteAuthor))
 	ms := Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(
 			Handler(toDeleteID, ServeItemHandler(t, nil, toDelete)),
 			Handler(toDeleteID, ServeItemHandler(t, nil, toDelete)),

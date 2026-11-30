@@ -408,7 +408,7 @@ func Test_Outbox_Delete(t *testing.T) {
 						HasTo(toDelete.To),
 						WasDeleted(mp.PopTime),
 					),
-					st.CheckObject(toDelete.ID, HasType(vocab.TombstoneType)),
+					CheckObject(st, toDelete.ID, HasType(vocab.TombstoneType)),
 				},
 			},
 		},

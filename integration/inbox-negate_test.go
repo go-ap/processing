@@ -50,10 +50,10 @@ func (i *inboxNegateTests) processingIsSuccessful(ctx context.Context) error {
 	)
 	st := Storage(WithLocalMocks(Author))
 	ms := Remote(
-		WithClientActorKey(RemoteAuthor, rsaKey),
+		WithClientActorKey(RemoteAuthor, RSAKey),
 		WithHandlers(
 			Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor)),
-			Handler(createID, ServeItemHandler(t, Auth(RemoteAuthor, rsaKey), create)),
+			Handler(createID, ServeItemHandler(t, Auth(RemoteAuthor, RSAKey), create)),
 		),
 	)
 

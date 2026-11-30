@@ -1,4 +1,4 @@
-package integration
+package processing
 
 import (
 	"crypto/ed25519"
@@ -14,7 +14,6 @@ import (
 	"github.com/go-ap/activitypub/build"
 	"github.com/go-ap/errors"
 	"github.com/go-ap/filters"
-	"github.com/go-ap/processing"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
@@ -37,14 +36,14 @@ type TestSuite struct {
 type RunnableTest interface {
 	Label() string
 	// TestFn is one way to run the tests directly from a func(*testing.T)
-	TestFn(*processing.P) func(TestingT)
+	TestFn(*P) func(TestingT)
 }
 
 func (tt TestPair) Label() string {
 	return tt.Name
 }
 
-func (tt TestPair) TestFn(P *processing.P) func(TestingT) {
+func (tt TestPair) TestFn(P *P) func(TestingT) {
 	return func(t TestingT) {
 		act, err := P.ProcessActivity(tt.Activity, tt.Author, tt.ReceivedIn)
 		for _, testFn := range tt.TestFns {
@@ -57,7 +56,7 @@ func (ts TestSuite) Label() string {
 	return ts.Name
 }
 
-func (ts TestSuite) TestFn(P *processing.P) func(t *testing.T) {
+func (ts TestSuite) TestFn(P *P) func(t *testing.T) {
 	return func(t *testing.T) {
 		t.Helper()
 		for _, tt := range ts.Tests {
@@ -68,15 +67,15 @@ func (ts TestSuite) TestFn(P *processing.P) func(t *testing.T) {
 	}
 }
 
-func (ts TestSuite) Run(t TestingT, P *processing.P) {
+func (ts TestSuite) Run(t TestingT, P *P) {
 	for _, tt := range ts.Tests {
 		tt.TestFn(P)(t)
 	}
 }
 
 var (
-	_, ed2559Key, _ = ed25519.GenerateKey(rand.Reader)
-	rsaKey, _       = rsa.GenerateKey(rand.Reader, 2048)
+	_, Ed2559Key, _ = ed25519.GenerateKey(rand.Reader)
+	RSAKey, _       = rsa.GenerateKey(rand.Reader, 2048)
 
 	RootID = vocab.IRI("http://example.localdomain")
 
@@ -97,7 +96,7 @@ var (
 		build.WithPreferredUsername(vocab.DefaultLangValue("jdoe")),
 		build.WithSharedInbox(vocab.Inbox.IRI(RootID)),
 		build.WithProxyURL(RootID.AddPath("proxy")),
-		build.WithPublicKey(PublicKey(ed2559Key.Public(), AuthorID)),
+		build.WithPublicKey(PublicKey(Ed2559Key.Public(), AuthorID)),
 	)
 
 	RemoteRootID   = vocab.IRI("http://example.com")
@@ -117,7 +116,7 @@ var (
 		build.WithPreferredUsername(vocab.DefaultLangValue("wonder_alice")),
 		build.WithSharedInbox(vocab.Inbox.IRI(RemoteAuthorID)),
 		build.WithProxyURL(RootID.AddPath("proxy")),
-		build.WithPublicKey(PublicKey(rsaKey.Public(), RemoteAuthorID)),
+		build.WithPublicKey(PublicKey(RSAKey.Public(), RemoteAuthorID)),
 	)
 )
 
@@ -892,7 +891,7 @@ func HasExactItems(items ...vocab.Item) ItemAssertFn {
 	}
 }
 
-func (l *LocalStorage) CheckObject(iri vocab.IRI, maybeItems ...any) ItemAssertFn {
+func CheckObject(l Store, iri vocab.IRI, maybeItems ...any) ItemAssertFn {
 	return func(t TestingT, _ vocab.Item) {
 		it, err := l.Load(iri)
 		if err != nil {

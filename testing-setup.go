@@ -1,4 +1,4 @@
-package integration
+package processing
 
 import (
 	"context"
@@ -19,93 +19,44 @@ import (
 	rfc "github.com/dadrus/httpsig"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
-	"github.com/go-ap/filters"
 	"github.com/go-ap/jsonld"
-	"github.com/go-ap/processing"
 	conformance "github.com/go-ap/storage-conformance-suite"
 	"github.com/google/go-cmp/cmp"
 )
 
 type (
-	LocalStorage conformance.MemStorage
+	StorageInitFn func(storage *conformance.MemStorage)
+	RemoteInitFn  func(*MockRemote)
+	ClientInitFn  func(*MockClient)
 
-	RemoteStorage conformance.MemStorage
-
-	LocalStorageInitFn  func(*LocalStorage)
-	RemoteStorageInitFn func(*RemoteStorage)
-	RemoteInitFn        func(*MockRemote)
-	ClientInitFn        func(*MockClient)
-	InitFn              any
+	// MockInitFn is an any interface since we want to be able to pass all types of functions to the mock initializer.
+	MockInitFn any
 )
 
-func (l *LocalStorage) Load(iri vocab.IRI, check ...filters.Check) (vocab.Item, error) {
-	return (*conformance.MemStorage)(l).Load(iri, check...)
-}
-
-func (l *LocalStorage) Save(item vocab.Item) (vocab.Item, error) {
-	return (*conformance.MemStorage)(l).Save(item)
-}
-
-func (l *LocalStorage) Delete(item vocab.Item) error {
-	return (*conformance.MemStorage)(l).Delete(item)
-}
-
-func (l *LocalStorage) AddTo(iri vocab.IRI, item ...vocab.Item) error {
-	return (*conformance.MemStorage)(l).AddTo(iri, item...)
-}
-
-func (l *LocalStorage) RemoveFrom(iri vocab.IRI, item ...vocab.Item) error {
-	return (*conformance.MemStorage)(l).RemoveFrom(iri, item...)
-}
-
-func (r *RemoteStorage) Load(iri vocab.IRI, check ...filters.Check) (vocab.Item, error) {
-	return (*conformance.MemStorage)(r).Load(iri, check...)
-}
-
-func (r *RemoteStorage) Save(item vocab.Item) (vocab.Item, error) {
-	return (*conformance.MemStorage)(r).Save(item)
-}
-
-func (r *RemoteStorage) Delete(item vocab.Item) error {
-	return (*conformance.MemStorage)(r).Delete(item)
-}
-
-func (r *RemoteStorage) AddTo(iri vocab.IRI, item ...vocab.Item) error {
-
-	return (*conformance.MemStorage)(r).AddTo(iri, item...)
-}
-
-func (r *RemoteStorage) RemoveFrom(iri vocab.IRI, item ...vocab.Item) error {
-	ms := (*conformance.MemStorage)(r)
-	return ms.RemoveFrom(iri, item...)
-}
-
-var _ processing.Store = new(LocalStorage)
-var _ processing.Store = new(RemoteStorage)
-
-func (mp *MockPlumbing) InitP(fns ...InitFn) *processing.P {
-	initFns := make([]processing.OptionFn, 0, len(fns))
+func (mp *MockPlumbing) InitP(fns ...MockInitFn) *P {
+	initFns := make([]OptionFn, 0, len(fns))
 
 	for _, fn := range fns {
 		switch initFn := fn.(type) {
-		case processing.OptionFn:
+		case OptionFn:
 			initFns = append(initFns, initFn)
 		}
 	}
 
 	// NOTE(marius): we usually want the processing to be done synchronously
-	initFns = append(initFns, processing.WithSynchronousProcessing)
-	initFns = append(initFns, processing.WithDisseminationRetryCount(0))
-	initFns = append(initFns, processing.WithIDGenerator(mp.GenerateID))
-	initFns = append(initFns, processing.WithLocalIRIChecker(mp.LocalIRI))
-	initFns = append(initFns, processing.WithTimeFn(mp.Now))
+	initFns = append(initFns, WithSynchronousProcessing)
+	// NOTE(marius): no retries for testing
+	initFns = append(initFns, WithDisseminationRetryCount(0))
+	// NOTE(marius): plug the mock ID and time generator into the processor
+	initFns = append(initFns, WithIDGenerator(mp.GenerateID))
+	initFns = append(initFns, WithLocalIRIChecker(mp.LocalIRI))
+	initFns = append(initFns, WithTimeFn(mp.Now))
 
-	pp := processing.New(initFns...)
-	return pp
+	return New(initFns...)
 }
 
-func saveItemsToStorage(storage processing.Store, it ...vocab.Item) {
-	p := processing.New(processing.WithStorage(storage))
+func saveItemsToStorage(storage Store, it ...vocab.Item) {
+	p := New(WithStorage(storage))
 	for _, i := range it {
 		if _, err := storage.Save(i); err != nil {
 			panic(fmt.Errorf("failed saving item %s: %w", i.GetID(), err))
@@ -116,9 +67,9 @@ func saveItemsToStorage(storage processing.Store, it ...vocab.Item) {
 	}
 }
 
-func WithRemote(mr *MockRemote) processing.OptionFn {
-	return func(p *processing.P) {
-		processing.WithClient(mr.C)(p)
+func WithRemote(mr *MockRemote) OptionFn {
+	return func(p *P) {
+		WithClient(mr.C)(p)
 	}
 }
 
@@ -135,8 +86,8 @@ func WithClientTestingT(t TestingT) ClientInitFn {
 	}
 }
 
-func WithLocalMocks(it ...vocab.Item) LocalStorageInitFn {
-	return func(storage *LocalStorage) {
+func WithLocalMocks(it ...vocab.Item) StorageInitFn {
+	return func(storage *conformance.MemStorage) {
 		saveItemsToStorage(storage, it...)
 	}
 }
@@ -456,12 +407,12 @@ func WithHandlers(assertFns ...HandlerMap) RemoteInitFn {
 	}
 }
 
-func Storage(fns ...InitFn) *LocalStorage {
-	localStorage := new(LocalStorage)
+func Storage(fns ...MockInitFn) *conformance.MemStorage {
+	localStorage := new(conformance.MemStorage)
 
 	for _, fn := range fns {
 		switch initFn := fn.(type) {
-		case LocalStorageInitFn:
+		case StorageInitFn:
 			initFn(localStorage)
 		}
 	}
@@ -469,7 +420,7 @@ func Storage(fns ...InitFn) *LocalStorage {
 	return localStorage
 }
 
-func Remote(fns ...InitFn) *MockRemote {
+func Remote(fns ...MockInitFn) *MockRemote {
 	mr := MockRemote{
 		assertions: make(map[vocab.IRI][]http.Handler),
 	}
@@ -621,4 +572,4 @@ func (m MockClient) CtxLoadIRI(ctx context.Context, iri vocab.IRI) (vocab.Item, 
 	return m.do(ctx, rb)
 }
 
-var _ processing.ActivityPubClient = MockClient{}
+var _ ActivityPubClient = MockClient{}

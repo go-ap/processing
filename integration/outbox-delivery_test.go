@@ -114,7 +114,7 @@ var (
 			build.WithInbox(),
 			build.WithOutbox(),
 			build.WithPreferredUsername(name),
-			build.WithPublicKey(PublicKey(rsaKey.Public(), id)),
+			build.WithPublicKey(PublicKey(RSAKey.Public(), id)),
 		}, initFns...)...)
 	}
 
@@ -233,10 +233,10 @@ func (o *deliveryOutboxTests) anActivityWithNonpublicRemoteRecipientIsReceived(c
 func (o *deliveryOutboxTests) theRecipientIsDereferencedUsingTheAuthorsCredentials(ctx context.Context) error {
 	t := godog.T(ctx)
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		// NOTE(marius): the check is done in the ServeItemHandler, where the only authorized actor to access the
 		// nonPublicActor is the Author actor through an HTTP-Signature header.
-		WithHandlers(Handler(nonPublicActor.ID, ServeItemHandler(t, Auth(Author, ed2559Key), nonPublicActor))),
+		WithHandlers(Handler(nonPublicActor.ID, ServeItemHandler(t, Auth(Author, Ed2559Key), nonPublicActor))),
 	)
 
 	p := o.mp.InitP(processing.WithStorage(o.st), WithRemote(o.mr))
@@ -277,7 +277,7 @@ func (o *deliveryOutboxTests) allTheCollectionMembersReceiveTheActivity(ctx cont
 	actor1 := makePerson(RemoteRootID.AddPath("actor1"), "Actor One")
 	actor2 := makePerson(RemoteRootID.AddPath("actor2"), "Actor Two")
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		// NOTE(marius): serve actors when being dereferenced in the followers collection
 		WithHandlers(Handler(actor1.ID, ServeItemHandler(t, nil, actor1))),
 		WithHandlers(Handler(actor2.ID, ServeItemHandler(t, nil, actor2))),
@@ -317,7 +317,7 @@ func (o *deliveryOutboxTests) theRecipientsReceiveANonFlattenedActivityObject(ct
 
 	actor1 := makePerson(RemoteRootID.AddPath("actor1"), "Actor One")
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		// NOTE(marius): serve actor when being dereferenced in the followers collection
 		WithHandlers(Handler(actor1.ID, ServeItemHandler(t, nil, actor1))),
 		// NOTE(marius): disseminate the test activity
@@ -366,7 +366,7 @@ func (o *deliveryOutboxTests) theRecipientsReceiveANonFlattenedTarget(ctx contex
 
 	actor1 := makePerson(RemoteRootID.AddPath("actor1"), "Actor One")
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		// NOTE(marius): serve actor when being dereferenced in the followers collection
 		WithHandlers(Handler(actor1.ID, ServeItemHandler(t, nil, actor1))),
 		// NOTE(marius): disseminate the test activity
@@ -432,7 +432,7 @@ func (o *deliveryOutboxTests) theRecipientsAreDeduplicated(ctx context.Context) 
 	expectedBCC := vocab.ItemCollection{}
 
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		// NOTE(marius): serve actor when being dereferenced in the followers collection
 		WithHandlers(Handler(actorTo.ID, ServeItemHandler(t, nil, actorTo))),
 		WithHandlers(Handler(actorCC.ID, ServeItemHandler(t, nil, actorCC))),
@@ -527,7 +527,7 @@ func (o *deliveryOutboxTests) theBlockedObjectGetsRemovedFromTheRecipientsList(c
 
 	nonBlockedActor := makePerson(RemoteRootID.AddPath("non-blocked"), "Non Blocked")
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key), WithClientTestingT(t),
+		WithClientActorKey(Author, Ed2559Key), WithClientTestingT(t),
 		WithHandlers(Handler(RemoteAuthor.ID, ServeItemHandler(t, nil, RemoteAuthor))),
 		WithHandlers(Handler(nonBlockedActor.ID, ServeItemHandler(t, nil, nonBlockedActor))),
 		WithHandlers(
@@ -582,7 +582,7 @@ func (o *deliveryOutboxTests) theActivityIsDisseminatedToTheSharedInbox(ctx cont
 		RemoteRootID.AddPath("actor-2"), "Actor Two", build.WithSharedInbox(vocab.Inbox.IRI(RemoteRootID)),
 	)
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key), WithClientTestingT(t),
+		WithClientActorKey(Author, Ed2559Key), WithClientTestingT(t),
 		WithHandlers(Handler(sharedInboxActor1.ID, ServeItemHandler(t, nil, sharedInboxActor1))),
 		WithHandlers(Handler(sharedInboxActor2.ID, ServeItemHandler(t, nil, sharedInboxActor2))),
 		WithHandlers(Handler(RemoteAuthor.ID, ServeItemHandler(t, nil, RemoteAuthor))),
@@ -626,7 +626,7 @@ func (o *deliveryOutboxTests) theActivityIsDisseminatedToTheRecipientsThatDontHa
 
 	actor3ID := RemoteRootID.AddPath("actor-3")
 	o.mr = Remote(
-		WithClientActorKey(Author, ed2559Key), WithClientTestingT(t),
+		WithClientActorKey(Author, Ed2559Key), WithClientTestingT(t),
 		WithHandlers(Handler(vocab.Inbox.IRI(RemoteRootID), ReceivedActivityIdenticalTo(t, o.Activity))),
 		WithHandlers(Handler(vocab.Inbox.IRI(actor3ID), ReceivedActivityIdenticalTo(t, o.Activity))),
 	)

@@ -10,44 +10,28 @@ import (
 	"github.com/google/go-cmp/cmp"
 )
 
-func emptyCol(id vocab.IRI) *vocab.OrderedCollection {
-	return build.OrderedCollection(
-		build.WithID(id),
-		build.WithOrderedItems(),
-	)
-}
-
-func mockStorage(t *testing.T, l lw.Logger) Store {
+func mockStorage(t *testing.T) Store {
 	store := new(conformance.MemStorage)
 
-	_, err := store.Save(defaultActor)
+	_, err := store.Save(Author)
 	if err != nil {
 		t.Errorf("Failed to save default actor %v", err)
 	}
 	for _, col := range vocab.ActivityPubCollections {
-		if _, err = store.Create(emptyCol(col.IRI(defaultActor))); err != nil {
+		if _, err = store.Create(build.OrderedCollection(build.WithID(col.IRI(Author)), build.WithOrderedItems())); err != nil {
 			t.Errorf("Failed to create collection for default actor %v", err)
 		}
 	}
 	return store
 }
 
-func mockClient() ActivityPubClient {
-	return emptyClient{}
-}
-
-func mockProcessor(t *testing.T, base vocab.IRI) *P {
-	l := lw.Dev(lw.SetOutput(t.Output()))
-	return &P{
-		baseIRI:           vocab.IRIs{base},
-		c:                 mockClient(),
-		s:                 mockStorage(t, l),
-		l:                 l,
-		localIRICheckFn:   defaultLocalIRICheck,
-		createIDFn:        defaultIDGenerator(base),
-		actorKeyGenFn:     defaultKeyGenerator,
-		objectAuthCheckFn: emptyAuthorizationCheck,
-	}
+func mockProcessor(t *testing.T) *P {
+	ll := lw.Dev(lw.SetOutput(t.Output()))
+	mp := MockPlumbing{}
+	return mp.InitP(
+		WithLogger(ll),
+		WithStorage(mockStorage(t)),
+	)
 }
 
 func TestP_AddActivity(t *testing.T) {
@@ -57,90 +41,83 @@ func TestP_AddActivity(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		base    vocab.IRI
 		args    args
 		want    *vocab.Activity
 		wantErr error
 	}{
 		{
 			name:    "empty",
-			base:    "https://example.local",
 			wantErr: InvalidActivity("nil Add activity"),
 		},
 		{
 			name: "add jdoe to his own followers",
-			base: "https://jdoe.example.local",
 			args: args{
 				add: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/followers"),
-					Object: &vocab.Actor{ID: "https://jdoe.example.com"},
+					Target: vocab.Followers.IRI(Author),
+					Object: Author,
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/followers"),
-				Object: &vocab.Actor{ID: "https://jdoe.example.com"},
+				Target: vocab.Followers.IRI(Author),
+				Object: Author,
 			},
 		},
 		{
 			name: "add jdoe to his own followers and following",
-			base: "https://jdoe.example.local",
 			args: args{
 				add: &vocab.Activity{
-					Target: vocab.IRIs{"https://jdoe.example.com/followers", "https://jdoe.example.com/following"},
-					Object: &vocab.Actor{ID: "https://jdoe.example.com"},
+					Target: vocab.IRIs{vocab.Followers.IRI(Author), vocab.Following.IRI(Author)},
+					Object: Author,
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRIs{"https://jdoe.example.com/followers", "https://jdoe.example.com/following"},
-				Object: &vocab.Actor{ID: "https://jdoe.example.com"},
+				Target: vocab.IRIs{vocab.Followers.IRI(Author), vocab.Following.IRI(Author)},
+				Object: Author,
 			},
 		},
 		{
 			name: "add random object to inbox",
-			base: "https://jdoe.example.local",
 			args: args{
 				add: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/inbox"),
+					Target: vocab.Inbox.IRI(Author),
 					Object: &vocab.Object{ID: "https://example.com", Type: vocab.ProfileType, Content: vocab.LangValues(vocab.DefaultLangRef("test"))},
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/inbox"),
+				Target: vocab.Inbox.IRI(Author),
 				Object: &vocab.Object{ID: "https://example.com", Type: vocab.ProfileType, Content: vocab.LangValues(vocab.DefaultLangRef("test"))},
 			},
 		},
 		{
 			name: "add IRI to outbox",
-			base: "https://jdoe.example.local",
 			args: args{
 				add: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/outbox"),
+					Target: vocab.Outbox.IRI(Author),
 					Object: vocab.IRI("https://example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/outbox"),
+				Target: vocab.Outbox.IRI(Author),
 				Object: vocab.IRI("https://example.com"),
 			},
 		},
 		{
 			name: "add multiple IRIs to outbox",
-			base: "https://jdoe.example.local",
 			args: args{
 				add: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/outbox"),
+					Target: vocab.Outbox.IRI(Author),
 					Object: vocab.IRIs{"https://example.com", "https://jdoe.example.com"},
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/outbox"),
+				Target: vocab.Outbox.IRI(Author),
 				Object: vocab.IRIs{"https://example.com", "https://jdoe.example.com"},
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := mockProcessor(t, tt.base)
+			p := mockProcessor(t)
 			got, err := p.AddActivity(tt.args.add, tt.args.in)
 			if !cmp.Equal(tt.wantErr, err, EquateWeakErrors) {
 				t.Errorf("AddActivity() error = %s", cmp.Diff(tt.wantErr, err))
@@ -181,7 +158,6 @@ func TestP_RemoveActivity(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		base    vocab.IRI
 		args    args
 		items   vocab.ItemCollection
 		want    *vocab.Activity
@@ -189,58 +165,54 @@ func TestP_RemoveActivity(t *testing.T) {
 	}{
 		{
 			name:    "empty",
-			base:    "https://example.local",
 			wantErr: InvalidActivity("nil Remove activity"),
 		},
 		{
 			name:  "remove jdoe from his own followers",
-			base:  "https://jdoe.example.local",
 			items: vocab.ItemCollection{&vocab.Actor{ID: "https://jdoe.example.com"}},
 			args: args{
 				remove: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/followers"),
-					Object: vocab.IRI("https://jdoe.example.com"),
+					Target: vocab.Followers.IRI(Author),
+					Object: Author.ID,
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/followers"),
-				Object: vocab.IRI("https://jdoe.example.com"),
+				Target: vocab.Followers.IRI(Author),
+				Object: Author.ID,
 			},
 		},
 		{
 			name:  "remove random object from inbox",
-			base:  "https://jdoe.example.local",
 			items: vocab.ItemCollection{&vocab.Object{ID: "https://example.com", Type: vocab.ProfileType, Content: vocab.LangValues(vocab.DefaultLangRef("test"))}},
 			args: args{
 				remove: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/inbox"),
+					Target: vocab.Inbox.IRI(Author),
 					Object: vocab.IRI("https://example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/inbox"),
+				Target: vocab.Inbox.IRI(Author),
 				Object: vocab.IRI("https://example.com"),
 			},
 		},
 		{
 			name:  "try to remove inexistent object from outbox",
-			base:  "https://jdoe.example.local",
 			items: vocab.ItemCollection{},
 			args: args{
 				remove: &vocab.Activity{
-					Target: vocab.IRI("https://jdoe.example.com/inbox"),
+					Target: vocab.Inbox.IRI(Author),
 					Object: vocab.IRI("https://example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Target: vocab.IRI("https://jdoe.example.com/inbox"),
+				Target: vocab.Inbox.IRI(Author),
 				Object: vocab.IRI("https://example.com"),
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := mockProcessor(t, tt.base)
+			p := mockProcessor(t)
 			// NOTE(marius): add items to collection
 			if len(tt.items) > 0 {
 				_ = p.s.AddTo(tt.args.remove.Target.GetLink(), tt.items...)
@@ -286,7 +258,6 @@ func TestP_MoveActivity(t *testing.T) {
 	}
 	tests := []struct {
 		name    string
-		base    vocab.IRI
 		args    args
 		items   vocab.ItemCollection
 		want    *vocab.Activity
@@ -294,66 +265,62 @@ func TestP_MoveActivity(t *testing.T) {
 	}{
 		{
 			name:    "empty",
-			base:    "https://example.local",
 			wantErr: InvalidActivity("nil Move activity"),
 		},
 		{
 			name:  "move jdoe from followers to following",
-			base:  "https://jdoe.example.local",
 			items: vocab.ItemCollection{&vocab.Actor{ID: "https://jdoe.example.com"}},
 			args: args{
 				move: &vocab.Activity{
-					Origin: vocab.IRI("https://jdoe.example.com/followers"),
-					Target: vocab.IRI("https://jdoe.example.com/following"),
+					Origin: vocab.Followers.IRI(Author),
+					Target: vocab.Following.IRI(Author),
 					Object: vocab.IRI("https://jdoe.example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Origin: vocab.IRI("https://jdoe.example.com/followers"),
-				Target: vocab.IRI("https://jdoe.example.com/following"),
+				Origin: vocab.Followers.IRI(Author),
+				Target: vocab.Following.IRI(Author),
 				Object: vocab.IRI("https://jdoe.example.com"),
 			},
 		},
 		{
 			name: "move random object from inbox to outbox",
-			base: "https://jdoe.example.local",
 			items: vocab.ItemCollection{
 				&vocab.Object{ID: "https://example.com", Type: vocab.ProfileType, Content: vocab.LangValues(vocab.DefaultLangRef("test"))},
 			},
 			args: args{
 				move: &vocab.Activity{
-					Origin: vocab.IRI("https://jdoe.example.com/inbox"),
-					Target: vocab.IRI("https://jdoe.example.com/outbox"),
+					Origin: vocab.Inbox.IRI(Author),
+					Target: vocab.Outbox.IRI(Author),
 					Object: vocab.IRI("https://example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Origin: vocab.IRI("https://jdoe.example.com/inbox"),
-				Target: vocab.IRI("https://jdoe.example.com/outbox"),
+				Origin: vocab.Inbox.IRI(Author),
+				Target: vocab.Outbox.IRI(Author),
 				Object: vocab.IRI("https://example.com"),
 			},
 		},
 		{
 			name:  "try to move inexistent object from inbox to outbox",
-			base:  "https://jdoe.example.local",
 			items: vocab.ItemCollection{},
 			args: args{
 				move: &vocab.Activity{
-					Origin: vocab.IRI("https://jdoe.example.com/inbox"),
-					Target: vocab.IRI("https://jdoe.example.com/outbox"),
+					Origin: vocab.Inbox.IRI(Author),
+					Target: vocab.Outbox.IRI(Author),
 					Object: vocab.IRI("https://example.com"),
 				},
 			},
 			want: &vocab.Activity{
-				Origin: vocab.IRI("https://jdoe.example.com/inbox"),
-				Target: vocab.IRI("https://jdoe.example.com/outbox"),
+				Origin: vocab.Inbox.IRI(Author),
+				Target: vocab.Outbox.IRI(Author),
 				Object: vocab.IRI("https://example.com"),
 			},
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := mockProcessor(t, tt.base)
+			p := mockProcessor(t)
 			// NOTE(marius): add items to origin collection
 			for _, it := range tt.items {
 				_ = p.s.AddTo(tt.args.move.Origin.GetLink(), it)

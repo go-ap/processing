@@ -1,0 +1,83 @@
+package integration
+
+import (
+	vocab "github.com/go-ap/activitypub"
+	mocks "github.com/go-ap/processing"
+	conformance "github.com/go-ap/storage-conformance-suite"
+)
+
+type (
+	MockPlumbing = mocks.MockPlumbing
+	MockRemote   = mocks.MockRemote
+
+	TestSuite      = mocks.TestSuite
+	RunnableTest   = mocks.RunnableTest
+	TestPair       = mocks.TestPair
+	TestAssertions = mocks.TestAssertions
+	TestingT       = mocks.TestingT
+	ItemAssertFn   = mocks.ItemAssertFn
+
+	LocalStorage = conformance.MemStorage
+)
+
+var (
+	RSAKey    = mocks.RSAKey
+	Ed2559Key = mocks.Ed2559Key
+
+	RootID       = mocks.RootID
+	RemoteRootID = mocks.RemoteRootID
+
+	AuthorID       = mocks.AuthorID
+	Author         = mocks.Author
+	RemoteAuthorID = mocks.RemoteAuthorID
+	RemoteAuthor   = mocks.RemoteAuthor
+
+	Storage = mocks.Storage
+
+	WithLocalMocks              = mocks.WithLocalMocks
+	Remote                      = mocks.Remote
+	WithHandlers                = mocks.WithHandlers
+	WithRemote                  = mocks.WithRemote
+	WithClientActorKey          = mocks.WithClientActorKey
+	Handler                     = mocks.Handler
+	ServeItemHandler            = mocks.ServeItemHandler
+	ReceivedActivityIdenticalTo = mocks.ReceivedActivityIdenticalTo
+	Auth                        = mocks.Auth
+
+	EquateWeakErrors = mocks.EquateWeakErrors
+
+	BuildAssertions         = mocks.BuildAssertions
+	HasID                   = mocks.HasID
+	HasType                 = mocks.HasType
+	HasExactItems           = mocks.HasExactItems
+	HasTotalItems           = mocks.HasTotalItems
+	WasPublished            = mocks.WasPublished
+	RequestObject           = mocks.RequestObject
+	HasActor                = mocks.HasActor
+	HasAttributedTo         = mocks.HasAttributedTo
+	HasTo                   = mocks.HasTo
+	HasBto                  = mocks.HasBto
+	HasCC                   = mocks.HasCC
+	HasBCC                  = mocks.HasBCC
+	WasUpdated              = mocks.WasUpdated
+	HasFormerType           = mocks.HasFormerType
+	WasDeleted              = mocks.WasDeleted
+	PublicKey               = mocks.PublicKey
+	ReceivedActivityMatches = mocks.ReceivedActivityMatches
+	DoesNotHaveItem         = mocks.DoesNotHaveItem
+
+	WithClientTestingT = mocks.WithClientTestingT
+	CheckObject        = mocks.CheckObject
+)
+
+func HasName[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
+	return mocks.HasName[T](cont)
+}
+
+func HasSummary[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
+	return mocks.HasSummary[T](cont)
+}
+
+func HasContent[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
+	return mocks.HasContent[T](cont)
+}

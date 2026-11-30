@@ -7,7 +7,6 @@ import (
 
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/activitypub/build"
-	"github.com/go-ap/errors"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -107,24 +106,6 @@ func Test_updateUpdateActivityObject(t *testing.T) {
 	}
 }
 
-var (
-	defaultDomain = vocab.IRI("https://example.com")
-
-	defaultActorID = vocab.IRI("https://jdoe.example.com")
-
-	defaultActor = &vocab.Actor{
-		ID:        defaultActorID,
-		Name:      vocab.LangValues(vocab.DefaultLangRef("John Doe")),
-		Likes:     vocab.IRIf(defaultActorID, vocab.Likes),
-		Shares:    vocab.IRIf(defaultActorID, vocab.Shares),
-		Inbox:     vocab.IRIf(defaultActorID, vocab.Inbox),
-		Outbox:    vocab.IRIf(defaultActorID, vocab.Outbox),
-		Following: vocab.IRIf(defaultActorID, vocab.Following),
-		Followers: vocab.IRIf(defaultActorID, vocab.Followers),
-		Liked:     vocab.IRIf(defaultActorID, vocab.Liked),
-	}
-)
-
 func Test_defaultIDGenerator(t *testing.T) {
 	var publishedAt = time.Now().Truncate(time.Millisecond).UTC()
 
@@ -143,23 +124,23 @@ func Test_defaultIDGenerator(t *testing.T) {
 				it: &vocab.Object{Published: publishedAt},
 				by: nil,
 			},
-			want: defaultDomain.GetLink().AddPath(fmt.Sprintf("%d", publishedAt.UnixMilli())),
+			want: RootID.GetLink().AddPath(fmt.Sprintf("%d", publishedAt.UnixMilli())),
 		},
 		{
 			name: "empty collection",
 			args: args{
 				it: &vocab.Object{
-					AttributedTo: defaultActor,
+					AttributedTo: Author,
 					Published:    publishedAt,
 				},
 				by: nil,
 			},
-			want: vocab.IRI("https://jdoe.example.com").AddPath(fmt.Sprintf("%d", publishedAt.UnixMilli())),
+			want: AuthorID.AddPath(fmt.Sprintf("%d", publishedAt.UnixMilli())),
 		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got, _ := defaultIDGenerator(defaultDomain)(tt.args.it, tt.args.by); got != tt.want {
+			if got, _ := defaultIDGenerator(RootID)(tt.args.it, tt.args.by); got != tt.want {
 				t.Errorf("defaultIDGenerator() = %v, want %v", got, tt.want)
 			}
 		})
@@ -204,23 +185,6 @@ func Test_cleanupMediaObjectFromItem(t *testing.T) {
 		})
 	}
 }
-
-func areErrors(a, b any) bool {
-	_, ok1 := a.(error)
-	_, ok2 := b.(error)
-	return ok1 && ok2
-}
-
-func compareErrors(x, y any) bool {
-	xe := x.(error)
-	ye := y.(error)
-	if errors.Is(xe, ye) || errors.Is(ye, xe) {
-		return true
-	}
-	return (errors.Is(xe, ye) || errors.Is(ye, xe)) && xe.Error() == ye.Error()
-}
-
-var EquateWeakErrors = cmp.FilterValues(areErrors, cmp.Comparer(compareErrors))
 
 func areItems(a, b any) bool {
 	_, ok1 := a.(vocab.Item)

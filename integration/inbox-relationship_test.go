@@ -131,7 +131,7 @@ func (i *inboxRelationshipTests) weRespondWithAnAcceptActivity(ctx context.Conte
 	// NOTE(marius): check that the remote server receives the Accept activity if we process it in
 	// the Author's outbox.
 	ms := Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(Handler(vocab.Inbox.IRI(RemoteAuthor), ReceivedActivityIdenticalTo(t, accept))),
 	)
 
@@ -186,7 +186,7 @@ func (i *inboxRelationshipTests) weSendAnAcceptActivityInResponse(ctx context.Co
 	// NOTE(marius): check that the remote server receives the Accept activity if we process it in
 	// the Author's outbox.
 	ms = Remote(
-		WithClientActorKey(Author, ed2559Key),
+		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(Handler(vocab.Inbox.IRI(RemoteAuthor), ReceivedActivityIdenticalTo(t, accept))),
 	)
 

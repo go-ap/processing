@@ -109,12 +109,12 @@ func ExampleP_ProcessActivity_in_inbox() {
 		// No IRIs are local for this example.
 		WithLocalIRIChecker(noIRIsAreLocal),
 		// The client is used when it's required to dereference properties of the
-		// incoming that are referred only by their IDs into full ActivityPub
+		// incoming activity that are referred only by their IDs into full ActivityPub
 		// objects. Some instances require that remote fetching is done using
 		// requests containing valid HTTP-Signatures, so take that into
 		// consideration. See the go-ap/client module for how to initialize it for
 		// such cases.
-		WithClient(mockClient()),
+		WithClient(emptyClient{}),
 	)
 
 	local := build.Person(
