@@ -54,7 +54,7 @@ func (o *outboxReactionsTests) aFollowActivityBetweenTwoLocalActors(ctx context.
 		build.WithFollowers(),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, toFollow))
+	o.st = Storage(WithMocks(Author, toFollow))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -99,7 +99,7 @@ func (o *outboxReactionsTests) receivingALikeActivity() error {
 		build.WithLikes(),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, toLike))
+	o.st = Storage(WithMocks(Author, toLike))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -174,7 +174,7 @@ func (o *outboxReactionsTests) aReceivingAnActivityFromABlockedActor(ctx context
 		build.WithItems(vocab.IRI("http://example.localdomain/~blocked")),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, blocked, blockedActor))
+	o.st = Storage(WithMocks(Author, blocked, blockedActor))
 
 	toLikeID := Author.ID.AddPath("to-like")
 	o.Author = *blockedActor

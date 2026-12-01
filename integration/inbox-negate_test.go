@@ -48,7 +48,7 @@ func (i *inboxNegateTests) processingIsSuccessful(ctx context.Context) error {
 			build.WithHref("http://example.com"),
 		)),
 	)
-	st := Storage(WithLocalMocks(Author))
+	st := Storage(WithMocks(Author))
 	ms := Remote(
 		WithClientActorKey(RemoteAuthor, RSAKey),
 		WithHandlers(

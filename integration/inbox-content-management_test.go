@@ -69,7 +69,7 @@ func (i *inboxContentManagementTests) aCreateActivityIsReceived() error {
 func (i *inboxContentManagementTests) processingIsSuccessfulAndObjectMatches(ctx context.Context) error {
 	t := godog.T(ctx)
 
-	st := Storage(WithLocalMocks(Author))
+	st := Storage(WithMocks(Author))
 	ms := Remote(
 		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))),
@@ -141,7 +141,7 @@ func (i *inboxContentManagementTests) theObjectIsFullyReplacedByTheActivitysObje
 
 	t := godog.T(ctx)
 
-	st := Storage(WithLocalMocks(Author))
+	st := Storage(WithMocks(Author))
 	ms := Remote(
 		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(
@@ -228,7 +228,7 @@ func (i *inboxContentManagementTests) thereIsAValidationError(ctx context.Contex
 		build.WithAttributedTo(vocab.IRI("http://social.example.com/~alice")),
 	)
 
-	st := Storage(WithLocalMocks(Author))
+	st := Storage(WithMocks(Author))
 	ms := Remote(
 		WithHandlers(
 			Handler(toUpdate.ID, ServeItemHandler(t, nil, toUpdate)),
@@ -272,7 +272,7 @@ func (i *inboxContentManagementTests) theObjectIsReplacedWithATombstone(ctx cont
 		build.WithAttributedTo(RemoteAuthorID),
 	)
 
-	st := Storage(WithLocalMocks(Author, RemoteAuthor))
+	st := Storage(WithMocks(Author, RemoteAuthor))
 	ms := Remote(
 		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(
@@ -314,7 +314,7 @@ func (i *inboxContentManagementTests) processingIsSuccessful(ctx context.Context
 		build.WithAttributedTo(RemoteAuthorID),
 	)
 
-	st := Storage(WithLocalMocks(Author, RemoteAuthor, toDelete))
+	st := Storage(WithMocks(Author, RemoteAuthor, toDelete))
 	ms := Remote()
 
 	mp := MockPlumbing{}
@@ -368,7 +368,7 @@ func Test_Inbox_Update(t *testing.T) {
 		build.WithID(updateID),
 		build.WithObject(updated),
 	)
-	st := Storage(WithLocalMocks(Author, original))
+	st := Storage(WithMocks(Author, original))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
 	P := mp.InitP(processing.WithStorage(st), WithRemote(ms))
 

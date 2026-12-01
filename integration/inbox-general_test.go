@@ -36,7 +36,7 @@ func (i *inboxGeneralTests) initScenario(ctx *godog.ScenarioContext) {
 func (i *inboxGeneralTests) anActivityIsReceived() error {
 	i.Author = *RemoteAuthor
 
-	i.st = Storage(WithLocalMocks(Author, RemoteAuthor))
+	i.st = Storage(WithMocks(Author, RemoteAuthor))
 
 	i.ReceivedIn = vocab.Inbox.IRI(Author)
 	i.Activity = build.Announce(
@@ -57,7 +57,7 @@ func (i *inboxGeneralTests) anActivityWithToBtoCcAndBccRecipientsIsReceived() er
 	bccActor := makePerson(RootID.AddPath("local-actor-bcc"), "Local BCC")
 	btoActor := makePerson(RootID.AddPath("local-actor-bto"), "Local Bto")
 
-	i.st = Storage(WithLocalMocks(Author, RemoteAuthor, bccActor, btoActor))
+	i.st = Storage(WithMocks(Author, RemoteAuthor, bccActor, btoActor))
 
 	i.ReceivedIn = vocab.Inbox.IRI(Author)
 	i.Activity = build.Announce(
@@ -128,7 +128,7 @@ func (i *inboxGeneralTests) anActivityWithALocalCollectionAsARecipientIsReceived
 		build.WithItems(actor1, actor2, localActor),
 	)
 
-	i.st = Storage(WithLocalMocks(Author, RemoteAuthor, actor1, actor2, localActor, followers))
+	i.st = Storage(WithMocks(Author, RemoteAuthor, actor1, actor2, localActor, followers))
 
 	i.ReceivedIn = vocab.Inbox.IRI(Author)
 	i.Activity = build.Announce(

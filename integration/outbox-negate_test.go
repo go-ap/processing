@@ -32,7 +32,7 @@ func (o *outboxNegateTests) anUndoActivityIsReceived() error {
 		build.WithObject(build.Note(build.WithContent("Lorem ipsum"))),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, toUndo))
+	o.st = Storage(WithMocks(Author, toUndo))
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
 	o.Activity = build.Undo(
@@ -50,7 +50,7 @@ func (o *outboxNegateTests) anUndoActivityWithDifferentActorThanTheOneOfItsObjec
 		build.WithObject(build.Note(build.WithContent("Lorem ipsum"))),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, toUndo))
+	o.st = Storage(WithMocks(Author, toUndo))
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
 	o.Activity = build.Undo(

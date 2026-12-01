@@ -46,7 +46,7 @@ func (i *inboxNotificationsTests) theProcessingIsSuccessfulAndTheSharesCollectio
 	)
 	shares := build.Collection(build.WithID(sharesID))
 
-	st := Storage(WithLocalMocks(Author, shares, object))
+	st := Storage(WithMocks(Author, shares, object))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
 
 	allowAllActors := func(actor, object vocab.Item) error {

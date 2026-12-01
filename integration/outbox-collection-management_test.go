@@ -53,7 +53,7 @@ func (o *outboxCollectionManagementTests) anActivityWithObjectAndATargetCollecti
 		build.WithReplies(),
 		build.WithTo(vocab.ItemCollection{vocab.PublicNS}),
 	)
-	o.st = Storage(WithLocalMocks(Author, target, toAdd))
+	o.st = Storage(WithMocks(Author, target, toAdd))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -109,7 +109,7 @@ func (o *outboxCollectionManagementTests) anActivityWithAnObjectAndAnOriginColle
 		build.WithItems(toRemove),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, target, toRemove))
+	o.st = Storage(WithMocks(Author, target, toRemove))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -179,7 +179,7 @@ func Test_Outbox_Add(t *testing.T) {
 			build.WithTo(vocab.ItemCollection{vocab.PublicNS}),
 		)
 
-		st := Storage(WithLocalMocks(Author, toAdd, target))
+		st := Storage(WithMocks(Author, toAdd, target))
 		p := mp.InitP(processing.WithStorage(st))
 		tests := TestSuite{
 			Name: "Add",
@@ -212,7 +212,7 @@ func Test_Outbox_Move(t *testing.T) {
 		t.Skipf("TODO")
 		mp := MockPlumbing{}
 
-		st := Storage(WithLocalMocks(Author))
+		st := Storage(WithMocks(Author))
 		P := mp.InitP(processing.WithStorage(st))
 
 		tests := TestSuite{}
@@ -224,7 +224,7 @@ func Test_Outbox_Remove(t *testing.T) {
 	t.Run("Remove", func(t *testing.T) {
 		t.Skipf("TODO")
 		mp := MockPlumbing{}
-		st := Storage(WithLocalMocks(Author))
+		st := Storage(WithMocks(Author))
 		P := mp.InitP(processing.WithStorage(st))
 
 		tests := TestSuite{}

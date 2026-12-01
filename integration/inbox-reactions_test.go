@@ -46,7 +46,7 @@ func (i *inboxReactionsTests) theProcessingIsSuccessfulAndTheLikesCollectionCont
 	)
 	likes := build.Collection(build.WithID(likesID))
 
-	st := Storage(WithLocalMocks(Author, likes, object))
+	st := Storage(WithMocks(Author, likes, object))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
 
 	allowAllActors := func(actor, object vocab.Item) error {

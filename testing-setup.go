@@ -25,7 +25,9 @@ import (
 )
 
 type (
-	StorageInitFn func(storage *conformance.MemStorage)
+	MockStore = conformance.MemStorage
+
+	StorageInitFn func(*conformance.MemStorage)
 	RemoteInitFn  func(*MockRemote)
 	ClientInitFn  func(*MockClient)
 
@@ -68,7 +70,7 @@ func saveItemsToStorage(storage Store, it ...vocab.Item) {
 }
 
 func WithRemote(mr *MockRemote) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		WithClient(mr.C)(p)
 	}
 }
@@ -86,8 +88,8 @@ func WithClientTestingT(t TestingT) ClientInitFn {
 	}
 }
 
-func WithLocalMocks(it ...vocab.Item) StorageInitFn {
-	return func(storage *conformance.MemStorage) {
+func WithMocks(it ...vocab.Item) StorageInitFn {
+	return func(storage *MockStore) {
 		saveItemsToStorage(storage, it...)
 	}
 }
@@ -263,7 +265,7 @@ type TestingT interface {
 }
 
 type MockRemote struct {
-	C *MockClient
+	C MockClient
 
 	assertions map[vocab.IRI][]http.Handler
 	m          sync.Mutex
@@ -407,8 +409,8 @@ func WithHandlers(assertFns ...HandlerMap) RemoteInitFn {
 	}
 }
 
-func Storage(fns ...MockInitFn) *conformance.MemStorage {
-	localStorage := new(conformance.MemStorage)
+func Storage(fns ...MockInitFn) *MockStore {
+	localStorage := new(MockStore)
 
 	for _, fn := range fns {
 		switch initFn := fn.(type) {
@@ -426,14 +428,12 @@ func Remote(fns ...MockInitFn) *MockRemote {
 	}
 
 	srv := httptest.NewServer(&mr)
-	mr.C = &MockClient{
-		Client: *srv.Client(),
-	}
+	mr.C.Client = *srv.Client()
 
 	for _, fn := range fns {
 		switch initFn := fn.(type) {
 		case ClientInitFn:
-			initFn(mr.C)
+			initFn(&mr.C)
 		case RemoteInitFn:
 			initFn(&mr)
 		}

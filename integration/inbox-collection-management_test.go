@@ -51,7 +51,7 @@ func (i *inboxCollectionManagementTests) theObjectWillBeAddedToTheTargetCollecti
 	targetID := RootID.AddPath("target-collection")
 	target := build.Collection(build.WithID(targetID))
 
-	st := Storage(WithLocalMocks(Author, target))
+	st := Storage(WithMocks(Author, target))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
 
 	allowAllActors := func(actor, object vocab.Item) error {
@@ -120,7 +120,7 @@ func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginColl
 		build.WithItems(object),
 	)
 
-	st := Storage(WithLocalMocks(Author, target))
+	st := Storage(WithMocks(Author, target))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
 
 	allowAllActors := func(actor, object vocab.Item) error {

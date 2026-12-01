@@ -16,9 +16,16 @@ type ActivityPubClient interface {
 }
 
 type P struct {
+	options
+}
+
+type options struct {
+	c ActivityPubClient
+	s Store
+
+	iriTyper IRITyper
+
 	baseIRI vocab.IRIs
-	c       ActivityPubClient
-	s       Store
 	l       lw.Logger
 
 	retries int
@@ -60,12 +67,9 @@ func (d emptyClient) CtxLoadIRI(ctx context.Context, iri vocab.IRI) (vocab.Item,
 }
 
 var (
-	nilLogger = lw.Nil()
-	nilClient = emptyClient{}
-)
-
-func New(o ...OptionFn) *P {
-	p := P{
+	nilLogger      = lw.Nil()
+	nilClient      = emptyClient{}
+	defaultOptions = options{
 		l:                 nilLogger,
 		c:                 nilClient,
 		retries:           DefaultRetryCount,
@@ -75,17 +79,22 @@ func New(o ...OptionFn) *P {
 		timeNowFn:         defaultTimeNowFn,
 		objectAuthCheckFn: authorAuthorizationCheck,
 	}
+)
+
+func New(o ...OptionFn) *P {
+	opts := defaultOptions
 	for _, fn := range o {
-		fn(&p)
+		fn(&opts)
 	}
+	p := P{options: opts}
 	return &p
 }
 
-type OptionFn func(s *P)
+type OptionFn func(s *options)
 
 // WithSynchronousProcessing configures the processor to not execute any of the potential asynchronous processing steps
 // in an asynchronous manner.
-func WithSynchronousProcessing(p *P) {
+func WithSynchronousProcessing(p *options) {
 	p.async = false
 }
 
@@ -107,14 +116,14 @@ func AllowClientActivityIDs(p *P) {
 // and 5 otherwise.
 // If a negative value is passed as the retry count, we don't try to execute the dissemination at all.
 func WithDisseminationRetryCount(r int) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		p.retries = r
 	}
 }
 
 // WithIDGenerator specifies the function that generates IDs for Activities and Objects handled in an Outbox.
 func WithIDGenerator(genFn IDGenerator) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		if genFn != nil {
 			p.createIDFn = genFn
 		}
@@ -124,7 +133,7 @@ func WithIDGenerator(genFn IDGenerator) OptionFn {
 // WithActorKeyGenerator specifies the function that generates a Private and Public key pair for an Actor
 // that was created as a side effect of a Create Activity in an Outbox.
 func WithActorKeyGenerator(genFn vocab.WithActorFn) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		if genFn != nil {
 			p.actorKeyGenFn = genFn
 		}
@@ -133,7 +142,7 @@ func WithActorKeyGenerator(genFn vocab.WithActorFn) OptionFn {
 
 // WithLogger sets a logger for the processor.
 func WithLogger(l lw.Logger) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		p.l = l
 	}
 }
@@ -144,28 +153,28 @@ func WithLogger(l lw.Logger) OptionFn {
 // In order to be able to perform the later it needs to be configured with a valid HTTP-Signatures authorization
 // mechanism.
 func WithClient(c ActivityPubClient) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		p.c = c
 	}
 }
 
 // WithStorage sets the local storage for the processor.
 func WithStorage(s Store) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		p.s = s
 	}
 }
 
 // WithIRI configures the IRI list that the processor considers as being local.
 func WithIRI(i ...vocab.IRI) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		p.baseIRI = i
 	}
 }
 
 // WithLocalIRIChecker configures an external function that is used to determine if an IRI is local.
 func WithLocalIRIChecker(isLocalFn IRIValidator) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		if isLocalFn != nil {
 			p.localIRICheckFn = isLocalFn
 		}
@@ -175,7 +184,7 @@ func WithLocalIRIChecker(isLocalFn IRIValidator) OptionFn {
 // WithTimeFn configures an external function to generate the Published, Updated, Deleted times for
 // Activities and Objects created as side effects of Content Management Outbox operations.
 func WithTimeFn(timeNowFn TimeNow) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		if timeNowFn != nil {
 			p.timeNowFn = timeNowFn
 		}
@@ -185,7 +194,7 @@ func WithTimeFn(timeNowFn TimeNow) OptionFn {
 // WithAuthorizationCheckFn configures an external function that is used to check if an actor is
 // permitted to operate on an object.
 func WithAuthorizationCheckFn(fn ActorObjectAuthChecker) OptionFn {
-	return func(p *P) {
+	return func(p *options) {
 		if fn != nil {
 			p.objectAuthCheckFn = fn
 		}

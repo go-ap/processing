@@ -34,7 +34,7 @@ var (
 
 	Storage = mocks.Storage
 
-	WithLocalMocks              = mocks.WithLocalMocks
+	WithMocks                   = mocks.WithMocks
 	Remote                      = mocks.Remote
 	WithHandlers                = mocks.WithHandlers
 	WithRemote                  = mocks.WithRemote

@@ -44,7 +44,7 @@ func (i *inboxRelationshipTests) receivingAFollowActivityInAGroupActorsInbox() e
 	)
 	followers := build.Collection(build.WithID(vocab.Followers.IRI(i.Receiver)))
 
-	i.st = Storage(WithLocalMocks(Author, followers, i.Receiver))
+	i.st = Storage(WithMocks(Author, followers, i.Receiver))
 	i.Activity = build.Follow(
 		build.WithID(RemoteAuthorID.AddPath("follow")),
 		build.WithActor(RemoteAuthorID),
@@ -95,7 +95,7 @@ func (i *inboxRelationshipTests) receivingAFollowActivity(ctx context.Context) e
 	i.Receiver = Author
 	followers := build.Collection(build.WithID(vocab.Followers.IRI(i.Receiver)))
 
-	i.st = Storage(WithLocalMocks(Author, followers))
+	i.st = Storage(WithMocks(Author, followers))
 	i.Activity = build.Follow(
 		build.WithID(RemoteAuthorID.AddPath("follow")),
 		build.WithActor(RemoteAuthorID),

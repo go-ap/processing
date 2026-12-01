@@ -51,7 +51,7 @@ func (o *outboxContentManagementTests) initScenario(ctx *godog.ScenarioContext) 
 }
 
 func (o *outboxContentManagementTests) aCreateAndObjectPairWithToBtoCcBccAndAudienceIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -123,7 +123,7 @@ func (o *outboxContentManagementTests) objectAndActivityHaveMergedToBtoCcBccAndA
 }
 
 func (o *outboxContentManagementTests) aCreateForAnObjectWithoutAttributedToIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -172,7 +172,7 @@ func (o *outboxContentManagementTests) anUpdateWithAnObjectContainingOnlyPartial
 		build.WithSourceMediaType("text/markdown"),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, willBeUpdated))
+	o.st = Storage(WithMocks(Author, willBeUpdated))
 	updated1 := build.Note(build.WithID(noteID), build.WithContent("<p>Content</p>"))
 
 	o.Author = *Author
@@ -222,7 +222,7 @@ func (o *outboxContentManagementTests) anUpdateWithAnUnauthorizedActorIsReceived
 		build.WithMediaType("text/html"),
 	)
 
-	o.st = Storage(WithLocalMocks(Author, willBeUpdated))
+	o.st = Storage(WithMocks(Author, willBeUpdated))
 	updated1 := build.Note(build.WithID(noteID), build.WithContent("<p>Content</p>"))
 
 	// NOTE(marius): a different actor to execute the Update than the attributedTo of the original
@@ -257,7 +257,7 @@ func Test_Outbox_ContentManagement(t *testing.T) {
 
 func Test_Outbox_Create(t *testing.T) {
 	mp := MockPlumbing{}
-	st := Storage(WithLocalMocks(Author))
+	st := Storage(WithMocks(Author))
 	P := mp.InitP(processing.WithStorage(st))
 
 	tests := TestSuite{
@@ -333,7 +333,7 @@ func Test_Outbox_Update(t *testing.T) {
 		build.WithSourceMediaType("text/markdown"),
 	)
 
-	st := Storage(WithLocalMocks(Author, toUpdate))
+	st := Storage(WithMocks(Author, toUpdate))
 	P := mp.InitP(processing.WithStorage(st))
 
 	updated1 := toUpdate
@@ -385,7 +385,7 @@ func Test_Outbox_Delete(t *testing.T) {
 		build.WithSourceMediaType("text/markdown"),
 	)
 
-	st := Storage(WithLocalMocks(Author, toDelete))
+	st := Storage(WithMocks(Author, toDelete))
 	P := mp.InitP(processing.WithStorage(st))
 
 	tests := TestSuite{

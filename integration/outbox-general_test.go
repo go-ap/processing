@@ -25,7 +25,7 @@ type generalOutboxTests struct {
 }
 
 func (c *generalOutboxTests) anActivityIsReceived(ctx context.Context) error {
-	c.st = Storage(WithLocalMocks(Author))
+	c.st = Storage(WithMocks(Author))
 
 	c.Author = *Author
 	c.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -41,7 +41,7 @@ func (c *generalOutboxTests) anActivityIsReceived(ctx context.Context) error {
 }
 
 func (c *generalOutboxTests) aNonActivityObjectIsReceived(ctx context.Context) error {
-	c.st = Storage(WithLocalMocks(Author))
+	c.st = Storage(WithMocks(Author))
 
 	c.Author = *Author
 	c.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -66,7 +66,7 @@ func (c *generalOutboxTests) itGetsAccepted(ctx context.Context) error {
 }
 
 func (c *generalOutboxTests) objectsWithBtoAndBCCProperties(ctx context.Context) error {
-	c.st = Storage(WithLocalMocks(Author))
+	c.st = Storage(WithMocks(Author))
 
 	c.Author = *Author
 	c.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -117,7 +117,7 @@ func (c *generalOutboxTests) theBtoAndBCCPropertiesAreRemoved(ctx context.Contex
 }
 
 func (c *generalOutboxTests) anActivityWithExistingIDIsReceived(ctx context.Context) error {
-	c.st = Storage(WithLocalMocks(Author))
+	c.st = Storage(WithMocks(Author))
 
 	c.Author = *Author
 	c.ReceivedIn = vocab.Outbox.IRI(Author)

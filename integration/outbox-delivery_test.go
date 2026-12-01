@@ -73,7 +73,7 @@ func (o *deliveryOutboxTests) initScenario(ctx *godog.ScenarioContext) {
 }
 
 func (o *deliveryOutboxTests) anActivityIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author, RemoteAuthor))
+	o.st = Storage(WithMocks(Author, RemoteAuthor))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -128,7 +128,7 @@ func (o *deliveryOutboxTests) anActivityWithToBtoCcAndBccRecipientsIsReceived(ct
 	remoteActorBto := makePerson(remoteActorBtoID, "Actor Bto")
 	remoteActorBCC := makePerson(remoteActorBCCID, "Actor BCC")
 
-	o.st = Storage(WithLocalMocks(Author, RemoteAuthor, remoteActorCC, remoteActorBto, remoteActorBCC))
+	o.st = Storage(WithMocks(Author, RemoteAuthor, remoteActorCC, remoteActorBto, remoteActorBCC))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -167,7 +167,7 @@ func (o *deliveryOutboxTests) itGetsDeliveredToAllRecipients(ctx context.Context
 }
 
 func (o *deliveryOutboxTests) anActivityWithoutAnIDIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author, RemoteAuthor))
+	o.st = Storage(WithMocks(Author, RemoteAuthor))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -215,7 +215,7 @@ var nonPublicActor = func() *vocab.Actor {
 }()
 
 func (o *deliveryOutboxTests) anActivityWithNonpublicRemoteRecipientIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
 	o.Activity = build.Create(
@@ -255,7 +255,7 @@ func (o *deliveryOutboxTests) anActivityWithARecipientBeingALocalCollectionIsRec
 		// NOTE(marius): the two actors are remote
 		build.WithItems(RemoteRootID.AddPath("actor1"), RemoteRootID.AddPath("actor2")),
 	)
-	o.st = Storage(WithLocalMocks(Author, authorFollowers))
+	o.st = Storage(WithMocks(Author, authorFollowers))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -296,7 +296,7 @@ func (o *deliveryOutboxTests) allTheCollectionMembersReceiveTheActivity(ctx cont
 }
 
 func (o *deliveryOutboxTests) aCreateActivityIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -344,7 +344,7 @@ func (o *deliveryOutboxTests) theRecipientsReceiveANonFlattenedActivityObject(ct
 
 func (o *deliveryOutboxTests) anAddActivityIsReceived(ctx context.Context) error {
 	target := build.Collection(build.WithID(RemoteRootID.AddPath("target")))
-	o.st = Storage(WithLocalMocks(Author, target))
+	o.st = Storage(WithMocks(Author, target))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -397,7 +397,7 @@ func (o *deliveryOutboxTests) anActivityWithDuplicateRecipientsIsReceived(ctx co
 		build.WithAttributedTo(AuthorID),
 		build.WithContent("Lorem ipsum"),
 	)
-	o.st = Storage(WithLocalMocks(Author, note))
+	o.st = Storage(WithMocks(Author, note))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -473,7 +473,7 @@ func (o *deliveryOutboxTests) anActivityWithItsActorAsARecipientIsReceived(ctx c
 		build.WithID("http://example.localdomain/note"),
 		build.WithContent("Lorem ipsum"),
 	)
-	o.st = Storage(WithLocalMocks(Author, note))
+	o.st = Storage(WithMocks(Author, note))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -509,7 +509,7 @@ func (o *deliveryOutboxTests) theActorDoesntGetACopyInTheirInbox(ctx context.Con
 }
 
 func (o *deliveryOutboxTests) aBlockActivityIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
@@ -552,7 +552,7 @@ func (o *deliveryOutboxTests) theBlockedObjectGetsRemovedFromTheRecipientsList(c
 }
 
 func (o *deliveryOutboxTests) anActivityWithRecipientsThatHaveASharedInboxIsReceived(ctx context.Context) error {
-	o.st = Storage(WithLocalMocks(Author))
+	o.st = Storage(WithMocks(Author))
 
 	sharedInboxActor1ID := RemoteRootID.AddPath("actor-1")
 	sharedInboxActor2ID := RemoteRootID.AddPath("actor-2")
@@ -608,7 +608,7 @@ func (o *deliveryOutboxTests) anActivityWithRecipientsIsReceived(ctx context.Con
 	// NOTE(marius): this actor won't have a sharedInbox
 	actor3 := makePerson(RemoteRootID.AddPath("actor-3"), "Actor Three")
 
-	o.st = Storage(WithLocalMocks(Author, sharedInboxActor1, sharedInboxActor2, actor3, RemoteAuthor))
+	o.st = Storage(WithMocks(Author, sharedInboxActor1, sharedInboxActor2, actor3, RemoteAuthor))
 	o.Author = *Author
 	o.ReceivedIn = vocab.Outbox.IRI(Author)
 	o.Activity = build.Ignore(
