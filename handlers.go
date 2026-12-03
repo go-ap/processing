@@ -41,6 +41,10 @@ func (d pathTyper) Type(r *http.Request) vocab.CollectionPath {
 	return col
 }
 
+func (d pathTyper) Split(iri vocab.IRI) (vocab.Item, vocab.CollectionPath) {
+	return vocab.Split(iri)
+}
+
 // MethodValidator is the interface need to be implemented to specify if an HTTP request's method
 // is supported by the implementor object
 type MethodValidator interface {
@@ -74,15 +78,6 @@ func (a ActivityHandlerFn) ValidateRequest(r *http.Request) (int, error) {
 	return http.StatusOK, nil
 }
 
-func reqIRI(r *http.Request) vocab.IRI {
-	proto := "https"
-	if r.TLS == nil {
-		proto = "http"
-	}
-	// NOTE(marius): here we might still want to have Host vs. X-Forwarded-Host logic.
-	return vocab.IRI(fmt.Sprintf("%s://%s%s", proto, r.Host, r.RequestURI))
-}
-
 // ServeHTTP implements the http.Handler interface for the ActivityHandlerFn type
 func (a ActivityHandlerFn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if _, err := a.ValidateRequest(r); err != nil {
@@ -90,7 +85,7 @@ func (a ActivityHandlerFn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	receivedIn := reqIRI(r)
+	receivedIn := vocab.RequestIRI(r)
 	it, status, err := a(receivedIn, r)
 	if err != nil {
 		errors.HandleError(err).ServeHTTP(w, r)

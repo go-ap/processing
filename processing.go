@@ -23,6 +23,7 @@ type options struct {
 	c ActivityPubClient
 	s Store
 
+	// iriTyper can extract the owner and the collection type from an incoming collection IRI
 	iriTyper IRITyper
 
 	baseIRI vocab.IRIs
@@ -78,6 +79,7 @@ var (
 		actorKeyGenFn:     defaultKeyGenerator,
 		timeNowFn:         defaultTimeNowFn,
 		objectAuthCheckFn: authorAuthorizationCheck,
+		iriTyper:          pathTyper{},
 	}
 )
 
@@ -100,14 +102,14 @@ func WithSynchronousProcessing(p *options) {
 
 // WithInboundCollectionValidationSkip configures the processor to skip checking that the collection in which the
 // activity that's being processed has been received, actually exists.
-func WithInboundCollectionValidationSkip(p *P) {
+func WithInboundCollectionValidationSkip(p *options) {
 	p.skipValidationOnInboundCollections = true
 }
 
 // AllowClientActivityIDs configures the processor to not clear the IDs of processed client activities.
 // This behaviour is not compliant with the ActivityPub specification, so use with care.
 // The common use would be importing previously exported activities without disseminating to remote instances.
-func AllowClientActivityIDs(p *P) {
+func AllowClientActivityIDs(p *options) {
 	p.allowClientActivityID = true
 }
 
@@ -198,6 +200,12 @@ func WithAuthorizationCheckFn(fn ActorObjectAuthChecker) OptionFn {
 		if fn != nil {
 			p.objectAuthCheckFn = fn
 		}
+	}
+}
+
+func WithIRITyper(t IRITyper) OptionFn {
+	return func(o *options) {
+		o.iriTyper = t
 	}
 }
 
