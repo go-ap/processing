@@ -145,7 +145,7 @@ func ContentManagementActivityFromClient(p *P, act *vocab.Activity) (*vocab.Acti
 	case vocab.DeleteType.Match(act.Type):
 		act, err = p.DeleteActivity(act)
 	}
-	if err != nil && !isDuplicateKey(err) {
+	if err != nil {
 		return act, err
 	}
 
