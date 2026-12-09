@@ -29,7 +29,7 @@ type (
 
 	StorageInitFn func(*conformance.MemStorage)
 	RemoteInitFn  func(*MockRemote)
-	ClientInitFn  func(*MockClient)
+	ClientInitFn  func(*mockClient)
 
 	// MockInitFn is an any interface since we want to be able to pass all types of functions to the mock initializer.
 	MockInitFn any
@@ -76,14 +76,14 @@ func WithRemote(mr *MockRemote) OptionFn {
 }
 
 func WithClientActorKey(act *vocab.Actor, key crypto.PublicKey) ClientInitFn {
-	return func(cl *MockClient) {
+	return func(cl *mockClient) {
 		cl.Actor = act
 		cl.Key = key
 	}
 }
 
 func WithClientTestingT(t TestingT) ClientInitFn {
-	return func(cl *MockClient) {
+	return func(cl *mockClient) {
 		cl.T = t
 	}
 }
@@ -265,7 +265,7 @@ type TestingT interface {
 }
 
 type MockRemote struct {
-	C MockClient
+	C mockClient
 
 	assertions map[vocab.IRI][]http.Handler
 	m          sync.Mutex
@@ -442,7 +442,7 @@ func Remote(fns ...MockInitFn) *MockRemote {
 	return &mr
 }
 
-type MockClient struct {
+type mockClient struct {
 	http.Client
 	Actor *vocab.Actor
 	Key   crypto.PrivateKey
@@ -450,7 +450,7 @@ type MockClient struct {
 	T TestingT
 }
 
-func (m MockClient) CtxToCollection(ctx context.Context, it vocab.Item, iris ...vocab.IRI) (vocab.IRI, vocab.Item, error) {
+func (m mockClient) CtxToCollection(ctx context.Context, it vocab.Item, iris ...vocab.IRI) (vocab.IRI, vocab.Item, error) {
 	cont, err := jsonld.WithContext(jsonld.IRI(vocab.ActivityBaseURI), jsonld.IRI(vocab.SecurityContextURI)).Marshal(it)
 	if err != nil {
 		return "", nil, errors.Errorf("unable to marshal activity")
@@ -484,7 +484,7 @@ func (m MockClient) CtxToCollection(ctx context.Context, it vocab.Item, iris ...
 	return "", results.Normalize(), errors.Join(errs...)
 }
 
-func (m MockClient) do(ctx context.Context, rb *requests.Builder) (vocab.Item, error) {
+func (m mockClient) do(ctx context.Context, rb *requests.Builder) (vocab.Item, error) {
 	req, err := rb.Request(ctx)
 	if err != nil {
 		return nil, err
@@ -531,7 +531,7 @@ func rfcAlgorithmFromPrivateKey(key crypto.PrivateKey) rfc.SignatureAlgorithm {
 	return "unknown"
 }
 
-func (m MockClient) Sign(req *http.Request) error {
+func (m mockClient) Sign(req *http.Request) error {
 	if m.Actor == nil || m.Key == nil {
 		return nil
 	}
@@ -560,7 +560,7 @@ func (m MockClient) Sign(req *http.Request) error {
 	return nil
 }
 
-func (m MockClient) CtxLoadIRI(ctx context.Context, iri vocab.IRI) (vocab.Item, error) {
+func (m mockClient) CtxLoadIRI(ctx context.Context, iri vocab.IRI) (vocab.Item, error) {
 	rb := requests.URL(string(iri)).Method(http.MethodGet)
 	// NOTE(marius): these are required when signing requests with our draft HTTP-Signatures
 	rb.Header("Accept", "application/activity+json")
@@ -572,4 +572,4 @@ func (m MockClient) CtxLoadIRI(ctx context.Context, iri vocab.IRI) (vocab.Item, 
 	return m.do(ctx, rb)
 }
 
-var _ ActivityPubClient = MockClient{}
+var _ ActivityPubClient = mockClient{}

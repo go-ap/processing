@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
 )
@@ -149,17 +151,17 @@ func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.A
 		}
 	}
 
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	// NOTE(marius): when this is just an IRI, we try to dereference it.
 	//  This should probably be done at validation time.
-	if vocab.IsIRI(toUndo.Object) {
-		ob, err := p.dereferenceIRI(toUndo.Object.GetID())
-		if err != nil {
-			return toUndo, errors.Annotatef(err, "unable to dereference activity for Undo: %s", toUndo.Object.GetID())
-		}
-		toUndo.Object = ob
+	var err error
+	if toUndo.Object, err = deref.Load(ctx, toUndo.Object); err != nil {
+		return toUndo, errors.Annotatef(err, "unable to dereference activity for Undo: %s", toUndo.Object.GetID())
 	}
 
-	// NOTE(marius): here we undo the side-effects of each Activity type.
+	// NOTE(marius): here we undo the side effects of each Activity type.
 	//  Check their individual ProcessXXX methods to see what.
 	removeCollectionOperations := make(map[vocab.IRI]vocab.ItemCollection)
 	typ := toUndo.GetType()
@@ -172,9 +174,9 @@ func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.A
 		})
 	case vocab.FollowType.Match(typ):
 		// NOTE(marius): when receiving Undo for Follow:
-		//  * we need to remove the Follow's Object from it's Actor following collection
-		//  * we need to remove the Follow's Actor from it's Object followers collection
-		//  This assumes that there was a corresponding Accept sent to finalize the Follow operation.
+		//  * we need to remove the Follow's Object from its Actor following collection
+		//  * we need to remove the Follow's Actor from its Object followers collection
+		//  This assumes that there was a corresponding "Accept" sent to finalize the Follow operation.
 		//  For the cases where that didn't happen, the following collection removals are noops.
 		if colIRI := vocab.Following.IRI(toUndo.Actor); p.IsLocalIRI(colIRI) && !vocab.IsNil(toUndo.Object) {
 			removeCollectionOperations[colIRI] = vocab.ItemCollection{toUndo.Object.GetID()}

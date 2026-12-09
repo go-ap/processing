@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"context"
 	"fmt"
 
 	"git.sr.ht/~mariusor/lw"
@@ -158,7 +159,10 @@ func (p *P) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
 		return nil, ValidationError("Origin is not valid: is nil")
 	}
 
-	object, err := p.DereferenceItem(move.Object)
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
+	object, err := deref.Load(ctx, move.Object)
 	if err != nil {
 		return nil, ValidationError("Move Object wasn't available in local storage")
 	}

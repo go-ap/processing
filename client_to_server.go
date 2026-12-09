@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 )
@@ -307,6 +309,9 @@ func aggregateRecipients(p *P, actor vocab.Item, activityIsPublic bool, activity
 		return act.Endpoints.SharedInbox.GetLink(), true
 	}
 
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	l := p.l.WithContext(lw.Ctx{"actor": actor.GetID()})
 	allRecipients := make(vocab.ItemCollection, 0, len(activityRecipients))
 	for _, rec := range activityRecipients {
@@ -322,7 +327,7 @@ func aggregateRecipients(p *P, actor vocab.Item, activityIsPublic bool, activity
 			continue
 		}
 
-		recipient, err := p.DereferenceItem(recIRI)
+		recipient, err := deref.Load(ctx, recIRI)
 		if err != nil || vocab.IsNil(recipient) {
 			continue
 		}
@@ -341,7 +346,7 @@ func aggregateRecipients(p *P, actor vocab.Item, activityIsPublic bool, activity
 				return nil
 			}
 			if vocab.IsIRI(rec) {
-				rec, err = p.DereferenceItem(rec.GetLink())
+				rec, err = deref.Load(ctx, rec.GetLink())
 				if err != nil || vocab.IsNil(rec) {
 					l.WithContext(lw.Ctx{"rec": rec.GetLink()}).Tracef("Unable to dereference recipient IRI")
 					return nil

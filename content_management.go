@@ -12,14 +12,14 @@ import (
 )
 
 type (
-	// IDGenerator takes an ActivityStreams item, the collection in which it will be stored in,
-	// and the activity that has it as object:
+	// IDGenerator takes an ActivityStreams item, the collection in which it will be
+	// stored in, and the activity that has it as object:
 	//  "it" is the item we want to generate the ID for.
 	//  "partOf" represents the IRI of the Collection that "it" will be a part of.
 	//  "by" represents the Activity that generated the object.
 	IDGenerator func(it vocab.Item, byActivity vocab.Item) (vocab.ID, error)
 	// IRIValidator designates the type for a function that can validate an IRI
-	// It's currently used as the type for var isLocalIRI
+	// It's currently used as the type for property isLocalIRI of the processor.
 	IRIValidator func(i vocab.IRI) bool
 	// ActorObjectAuthChecker is the function type used by the processor to validate
 	// if an actor is permitted to update, delete or undo an object/activity.
@@ -182,19 +182,25 @@ func cleanupMediaObject(o *vocab.Object) error {
 		// NOTE(marius): remove inline content from media ActivityPub objects
 		o.Content = nil
 		if vocab.IsNil(o.URL) {
-			o.URL = o.ID
+			if o.ID != "" {
+				o.URL = o.ID
+			}
 		} else {
 			_ = vocab.OnItem(o.URL, func(u vocab.Item) error {
 				// Add an explicit URL if missing.
-				if _, ok := u.(vocab.IRI); ok {
+				if iri, ok := u.(vocab.IRI); ok && iri != "" {
 					o.URL = o.ID
 				}
 				_ = vocab.OnObject(u, func(uu *vocab.Object) error {
-					uu.ID = o.ID
+					if o.ID != "" {
+						uu.ID = o.ID
+					}
 					return nil
 				})
 				_ = vocab.OnLink(u, func(uu *vocab.Link) error {
-					uu.Href = o.ID
+					if o.ID != "" {
+						uu.Href = o.ID
+					}
 					return nil
 				})
 				return nil
@@ -215,7 +221,7 @@ func cleanupMediaObjectFromActivity(act *vocab.Activity) error {
 }
 
 func cleanupMediaObjectFromItem(it vocab.Item) error {
-	if vocab.IsNil(it) {
+	if vocab.IsNil(it) || (vocab.IsIRI(it) && it.GetLink() == "") {
 		return nil
 	}
 	if vocab.ActivityTypes.Match(it.GetType()) {
@@ -459,8 +465,11 @@ func (p *P) CreateCollectionsForObject(it vocab.Item) error {
 }
 
 func (p P) dereferenceIntransitiveActivityProperties(receivedIn vocab.IRI) vocab.WithIntransitiveActivityFn {
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	return func(act *vocab.IntransitiveActivity) (err error) {
-		if act.Actor, err = p.DereferenceItem(act.Actor); err != nil {
+		if act.Actor, err = deref.Load(ctx, act.Actor); err != nil {
 			return err
 		}
 		return nil
@@ -468,8 +477,11 @@ func (p P) dereferenceIntransitiveActivityProperties(receivedIn vocab.IRI) vocab
 }
 
 func (p P) dereferenceActivityProperties(receivedIn vocab.IRI) vocab.WithActivityFn {
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	return func(act *vocab.Activity) (err error) {
-		if act.Object, err = p.DereferenceItem(act.Object); err != nil {
+		if act.Object, err = deref.Load(ctx, act.Object); err != nil {
 			return err
 		}
 		return vocab.OnIntransitiveActivity(act, p.dereferenceIntransitiveActivityProperties(receivedIn))

@@ -140,7 +140,9 @@ func areErrors(a, b any) bool {
 func compareErrors(x, y any) bool {
 	xe := x.(error)
 	ye := y.(error)
-	return (errors.Is(xe, ye) || errors.Is(ye, xe)) && xe.Error() == ye.Error()
+	sameType := errors.Is(xe, ye) || errors.Is(ye, xe)
+	sameMessage := xe.Error() == ye.Error()
+	return sameType || sameMessage
 }
 
 var EquateWeakErrors = cmp.FilterValues(areErrors, cmp.Comparer(compareErrors))

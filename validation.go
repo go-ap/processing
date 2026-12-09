@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"context"
 	"fmt"
 	"path/filepath"
 
@@ -246,11 +247,11 @@ func (p *P) ValidateClientActivity(a vocab.Item, author vocab.Actor, outbox voca
 			return errors.NewMethodNotAllowed(err, "invalid collection %s", outbox)
 		}
 	}
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
 
-	if vocab.IsIRI(a) {
-		if a, err = p.DereferenceItem(a.GetLink()); err != nil {
-			return errors.NewBadRequest(err, "unable to dereference activity")
-		}
+	if a, err = deref.Load(ctx, a); err != nil {
+		return errors.NewBadRequest(err, "unable to dereference activity")
 	}
 
 	if !validActivityTypes.Match(a.GetType()) {
@@ -303,7 +304,7 @@ func (p *P) ValidateClientActivity(a vocab.Item, author vocab.Actor, outbox voca
 			case vocab.NotificationActivityTypes.Match(typ):
 				err = p.ValidateClientNotificationActivity(act)
 			case vocab.RelationshipManagementActivityTypes.Match(typ):
-				err = ValidateClientRelationshipManagementActivity(p.s, act)
+				err = p.ValidateClientRelationshipManagementActivity(act)
 			case vocab.NegatingActivityTypes.Match(typ):
 				err = p.ValidateClientNegatingActivity(act)
 			}
@@ -447,7 +448,8 @@ func (p *P) ValidateRejectActivity(act *vocab.Activity) error {
 }
 
 // ValidateClientRelationshipManagementActivity
-func ValidateClientRelationshipManagementActivity(l ReadStore, act *vocab.Activity) error {
+func (p *P) ValidateClientRelationshipManagementActivity(act *vocab.Activity) error {
+	l := p.s
 	switch {
 	case vocab.FollowType.Match(act.Type):
 		if iri := act.GetLink(); len(iri) > 0 {
@@ -478,7 +480,7 @@ func (p *P) IsLocal(i vocab.Item) bool {
 
 // IsLocalIRI shows if the received IRI belongs to the current instance
 func (p *P) IsLocalIRI(i vocab.IRI) bool {
-	return p.validateLocalIRI(i) == nil || p.localIRICheckFn(i)
+	return p.validateLocalIRI(i) == nil || p.options.IsLocalIRI(i)
 }
 
 func (p *P) ValidateClientActor(a vocab.Item, expected vocab.Actor) (vocab.Item, error) {
@@ -522,8 +524,11 @@ func (p *P) ValidateActor(a vocab.Item, expected vocab.Actor) (vocab.Item, error
 		return a, InvalidActivityActor("is nil")
 	}
 
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	var err error
-	if a, err = p.DereferenceItem(a); err != nil {
+	if a, err = deref.Load(ctx, a); err != nil {
 		return a, errors.NewBadRequest(err, "unable to dereference Activity Actor")
 	}
 
@@ -546,13 +551,16 @@ func (p *P) ValidateActor(a vocab.Item, expected vocab.Actor) (vocab.Item, error
 }
 
 func (p *P) ValidateClientObject(o vocab.Item) (vocab.Item, error) {
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	objects := make(vocab.ItemCollection, 0, 2)
 	err := vocab.OnItem(o, func(it vocab.Item) error {
 		if vocab.IsNil(it) {
 			return InvalidActivityObject("is nil")
 		}
 		var err error
-		if it, err = p.DereferenceItem(it); err != nil {
+		if it, err = deref.Load(ctx, it); err != nil {
 			return errors.NewBadRequest(err, "unable to dereference Activity Object")
 		}
 		if vocab.IsIRI(it) {
@@ -624,8 +632,10 @@ func (p *P) ValidateServerContentManagementActivity(act *vocab.Activity) error {
 		if len(ob.GetLink()) == 0 {
 			return errors.BadRequestf("empty object id for %v activity", act.Type)
 		}
+		deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+		ctx := context.TODO()
 
-		found, err := p.DereferenceItem(ob.GetLink())
+		found, err := deref.Load(ctx, ob.GetLink())
 		if err != nil || vocab.IsNil(found) || vocab.IsIRI(found) {
 			return errors.Annotatef(err, "failed to dereference object")
 		}
@@ -657,12 +667,15 @@ func (p *P) ValidateServerCollectionManagementActivity(act *vocab.Activity) (err
 		}
 	}
 
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	checkForActorPermissions := func(ob vocab.Item) error {
 		if len(ob.GetLink()) == 0 {
 			return errors.BadRequestf("empty object id for %v activity", act.Type)
 		}
 
-		found, err := p.DereferenceItem(ob.GetLink())
+		found, err := deref.Load(ctx, ob.GetLink())
 		if err != nil || vocab.IsNil(found) || vocab.IsIRI(found) {
 			return errors.Annotatef(err, "failed to dereference object")
 		}

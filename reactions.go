@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
@@ -175,10 +177,12 @@ func (p *P) AcceptActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Ac
 	if vocab.IsNil(act.Actor) {
 		return act, errors.BadRequestf("Missing actor for %s Activity", act.Type)
 	}
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
 
 	var err error
 	// dereference object activity
-	if act.Object, err = p.DereferenceItem(act.Object); err != nil {
+	if act.Object, err = deref.Load(ctx, act.Object); err != nil {
 		p.l.WithContext(lw.Ctx{"iri": act.Object.GetLink()}).Warnf("unable to dereference object")
 	}
 	err = vocab.OnActivity(act.Object, func(follow *vocab.Activity) error {

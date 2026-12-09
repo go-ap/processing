@@ -15,6 +15,15 @@ type ActivityPubClient interface {
 	CtxLoadIRI(context.Context, vocab.IRI) (vocab.Item, error)
 }
 
+// IRITyper is an interface used for evaluating if an IRI belongs to an ActivityPub
+// object, or a collection.
+type IRITyper interface {
+	// Split returns the object that owns the IRI collection and the type of the collection itself
+	// if the IRI can be traced to a collection, or just the object if not.
+	// Users of the library can pass their own implementations for this interface to the processor,
+	Split(vocab.IRI) (vocab.Item, vocab.CollectionPath)
+}
+
 type P struct {
 	options
 }
@@ -55,6 +64,13 @@ type options struct {
 	objectAuthCheckFn ActorObjectAuthChecker
 
 	timeNowFn TimeNow
+}
+
+func (o *options) IsLocalIRI(iri vocab.IRI) bool {
+	if o.localIRICheckFn != nil {
+		return o.localIRICheckFn(iri)
+	}
+	return false
 }
 
 type emptyClient struct{}

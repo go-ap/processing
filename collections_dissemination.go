@@ -242,10 +242,13 @@ func (p P) AddItemToCollection(col vocab.IRI, it vocab.Item) error {
 		return nil
 	}
 
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
 	lCtx := lw.Ctx{"col": col, "it": it.GetLink()}
 	if vocab.IsIRI(it) && !p.IsLocal(it) {
 		// NOTE(marius): the fetching and saving of the remote item is a candidate for switching to async
-		if der, err := p.DereferenceItem(it); err != nil {
+		if der, err := deref.Load(ctx, it); err != nil {
 			p.l.WithContext(lCtx, lw.Ctx{"err": err}).Warnf("unable to load remote object")
 		} else {
 			if it, err = p.s.Save(der); err != nil {

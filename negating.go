@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
 )
@@ -17,7 +19,10 @@ func (p P) ValidateClientNegatingActivity(act *vocab.Activity) error {
 		return errMissingActor(act.Type)
 	}
 
-	if ob, err := p.DereferenceItem(act.Object); err != nil {
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
+	if ob, err := deref.Load(ctx, act.Object); err != nil {
 		return err
 	} else {
 		act.Object = ob

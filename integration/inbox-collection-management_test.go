@@ -121,7 +121,10 @@ func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginColl
 	)
 
 	st := Storage(WithMocks(Author, target))
-	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
+	ms := Remote(WithHandlers(
+		Handler(objectID, ServeItemHandler(t, nil, object)),
+		Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor)),
+	))
 
 	allowAllActors := func(actor, object vocab.Item) error {
 		return nil

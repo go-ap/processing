@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
@@ -12,7 +14,10 @@ func (p P) ValidateClientNotificationActivity(act *vocab.Activity) error {
 		return InvalidActivityObject("is nil")
 	}
 
-	if ob, err := p.DereferenceItem(act.Object); err != nil {
+	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	ctx := context.TODO()
+
+	if ob, err := deref.Load(ctx, act.Object); err != nil {
 		return err
 	} else {
 		act.Object = ob
