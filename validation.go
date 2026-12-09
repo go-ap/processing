@@ -615,7 +615,7 @@ func (p *P) ValidateServerContentManagementActivity(act *vocab.Activity) error {
 		return errors.BadRequestf("nil object for %v activity", act.Type)
 	}
 
-	if !(vocab.UpdateType.Match(act.Type) || vocab.DeleteType.Match(act.Type)) {
+	if !vocab.UpdateType.Match(act.Type) && !vocab.DeleteType.Match(act.Type) {
 		return nil
 	}
 

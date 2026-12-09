@@ -84,7 +84,7 @@ func authorAuthorizationCheck(actor, ob vocab.Item) error {
 	_ = vocab.OnObject(ob, func(ob *vocab.Object) error {
 		if attrTo := ob.AttributedTo; !vocab.IsNil(attrTo) {
 			// NOTE(marius): attributedTo matches the actor
-			allowedIRIs.Append(attrTo.GetLink())
+			_ = allowedIRIs.Append(attrTo.GetLink())
 		}
 		// NOTE(marius): an actor is allowed to change itself
 		return allowedIRIs.Append(ob.ID)
