@@ -26,7 +26,7 @@ type CollectionTyper interface {
 type pathTyper struct{}
 
 func (d pathTyper) Type(r *http.Request) vocab.CollectionPath {
-	if r.URL == nil || len(r.URL.Path) == 0 {
+	if r == nil || r.URL == nil || len(r.URL.Path) == 0 {
 		return vocab.Unknown
 	}
 	col := vocab.Unknown
@@ -67,7 +67,7 @@ type ActivityHandlerFn func(vocab.IRI, *http.Request) (vocab.Item, int, error)
 
 // ValidMethod validates if the current handler can process the current request
 func (a ActivityHandlerFn) ValidMethod(r *http.Request) bool {
-	return r.Method == http.MethodPost
+	return r != nil && r.Method == http.MethodPost
 }
 
 // ValidateRequest validates if the current handler can process the current request
@@ -135,7 +135,7 @@ type CollectionHandlerFn func(vocab.CollectionPath, *http.Request) (vocab.Collec
 
 // ValidMethod validates if the current handler can process the current request
 func (c CollectionHandlerFn) ValidMethod(r *http.Request) bool {
-	return r.Method == http.MethodGet || r.Method == http.MethodHead
+	return r != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 }
 
 // ValidateRequest validates if the current handler can process the current request
@@ -198,7 +198,7 @@ func (c CollectionHandlerFn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		dat = nil
 	}
 
-	if fromCache && ObjectNotUpdatedSince(r.Header, col) {
+	if fromCache && !ObjectUpdatedSince(r.Header, col) {
 		status = http.StatusNotModified
 	}
 
@@ -212,10 +212,10 @@ type ItemHandlerFn func(*http.Request) (vocab.Item, error)
 
 // ValidMethod validates if the current handler can process the current request
 func (i ItemHandlerFn) ValidMethod(r *http.Request) bool {
-	return r.Method == http.MethodGet || r.Method == http.MethodHead
+	return r != nil && (r.Method == http.MethodGet || r.Method == http.MethodHead)
 }
 
-func ObjectNotUpdatedSince(h http.Header, it vocab.Item) bool {
+func ObjectUpdatedSince(h http.Header, it vocab.Item) bool {
 	ifModifiedSince := h.Get("If-Modified-Since")
 	if len(ifModifiedSince) == 0 {
 		return false
@@ -224,15 +224,15 @@ func ObjectNotUpdatedSince(h http.Header, it vocab.Item) bool {
 	if err != nil {
 		return false
 	}
-	var colUpdated time.Time
+	var itUpdated time.Time
 	_ = vocab.OnObject(it, func(ob *vocab.Object) error {
-		colUpdated = ob.Published
+		itUpdated = ob.Published
 		if !ob.Updated.IsZero() {
-			colUpdated = ob.Updated
+			itUpdated = ob.Updated
 		}
 		return nil
 	})
-	return colUpdated.Equal(hdrUpdated) || colUpdated.Before(hdrUpdated)
+	return itUpdated.After(hdrUpdated)
 }
 
 // ValidateRequest validates if the current handler can process the current request
@@ -310,7 +310,7 @@ func (i ItemHandlerFn) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			status = http.StatusGone
 		}
 	case http.MethodHead:
-		if fromCache && ObjectNotUpdatedSince(r.Header, it) {
+		if fromCache && !ObjectUpdatedSince(r.Header, it) {
 			status = http.StatusNotModified
 		}
 	}
