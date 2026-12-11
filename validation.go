@@ -468,21 +468,6 @@ func (p *P) ValidateClientRelationshipManagementActivity(act *vocab.Activity) er
 	return nil
 }
 
-// IsLocal shows if the received IRI belongs to the current instance
-func (p *P) IsLocal(i vocab.Item) bool {
-	result := false
-	_ = vocab.OnItem(i, func(i vocab.Item) error {
-		result = p.validateLocalIRI(i.GetLink()) == nil || p.localIRICheckFn(i.GetLink())
-		return nil
-	})
-	return result
-}
-
-// IsLocalIRI shows if the received IRI belongs to the current instance
-func (p *P) IsLocalIRI(i vocab.IRI) bool {
-	return p.validateLocalIRI(i) == nil || p.options.IsLocalIRI(i)
-}
-
 func (p *P) ValidateClientActor(a vocab.Item, expected vocab.Actor) (vocab.Item, error) {
 	if vocab.IsNil(a) {
 		return a, InvalidActivityActor("is nil")

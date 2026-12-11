@@ -76,18 +76,13 @@ func Test_aggregateIRIs(t *testing.T) {
 }
 
 func Test_dereferencer_Load(t *testing.T) {
-	type fields struct {
-		localIRICheckFn IRIValidator
-		c               ActivityPubFetcher
-		s               Store
-	}
 	type args struct {
 		ctx context.Context
 		it  vocab.Item
 	}
 	tests := []struct {
 		name    string
-		fields  fields
+		fields  options
 		args    args
 		want    vocab.Item
 		wantErr error
@@ -97,7 +92,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "actor not in local storage",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return true },
 				s:               Storage(),
 			},
@@ -109,7 +104,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "actor in local storage",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return true },
 				s:               Storage(WithMocks(build.Person(build.WithID("http://example.com/~jdoe")))),
 			},
@@ -118,7 +113,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "actor in remote storage",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return false },
 				s:               Storage(),
 				c: Remote(
@@ -132,7 +127,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "iris in local storage",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return false },
 				s:               Storage(WithMocks(build.Note(build.WithID("http://example.com/note"), build.WithAudience(vocab.PublicNS)))),
 			},
@@ -141,7 +136,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "itemCollection in local storage",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return false },
 				s:               Storage(WithMocks(build.Note(build.WithID("http://example.com/note"), build.WithAudience(vocab.PublicNS)))),
 			},
@@ -150,7 +145,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "itemCollection with nil element",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return true },
 			},
 			args: args{ctx: context.Background(), it: vocab.ItemCollection{nil}},
@@ -158,7 +153,7 @@ func Test_dereferencer_Load(t *testing.T) {
 		},
 		{
 			name: "itemCollection with itemCollection element",
-			fields: fields{
+			fields: options{
 				localIRICheckFn: func(_ vocab.IRI) bool { return true },
 				s:               Storage(WithMocks(build.Note(build.WithID("http://example.com/note"), build.WithAudience(vocab.PublicNS)))),
 			},

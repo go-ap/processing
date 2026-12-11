@@ -66,9 +66,25 @@ type options struct {
 	timeNowFn TimeNow
 }
 
+// IsLocal shows if the received Item belongs to the current instance
+func (o *options) IsLocal(i vocab.Item) bool {
+	result := false
+	_ = vocab.OnItem(i, func(i vocab.Item) error {
+		result = o.IsLocalIRI(i.GetLink())
+		return nil
+	})
+	return result
+}
+
 func (o *options) IsLocalIRI(iri vocab.IRI) bool {
 	if o.localIRICheckFn != nil {
 		return o.localIRICheckFn(iri)
+	}
+
+	for _, baseIRI := range o.baseIRI {
+		if iri.Contains(baseIRI, true) {
+			return true
+		}
 	}
 	return false
 }

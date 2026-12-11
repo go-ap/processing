@@ -12,17 +12,7 @@ type ActivityPubFetcher interface {
 }
 
 type dereferencer struct {
-	localIRICheckFn IRIValidator
-
-	c ActivityPubFetcher
-	s Store
-}
-
-func (d *dereferencer) IsLocalIRI(iri vocab.IRI) bool {
-	if d.localIRICheckFn != nil {
-		return d.localIRICheckFn(iri)
-	}
-	return false
+	options
 }
 
 // Load gets the incoming [vocab.Item] and tries to dereference it into
