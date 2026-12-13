@@ -21,24 +21,30 @@ func errorActivityHandler(err error) ActivityHandlerFn {
 	}
 }
 
-func errorResponseRecorder(err error, url, met string) httptest.ResponseRecorder {
+type ResponseRecorder struct {
+	Code    int
+	Headers http.Header
+	Body    *bytes.Buffer
+}
+
+func errorResponseRecorder(err error, url, met string) ResponseRecorder {
 	_, raw := errors.RenderErrors(httptest.NewRequest(met, url, nil), err)
 	code := errors.HttpStatus(err)
 	if code == 0 {
 		code = http.StatusInternalServerError
 	}
-	return httptest.ResponseRecorder{
-		Code:      code,
-		HeaderMap: http.Header{"Content-Type": []string{"application/json"}},
-		Body:      bytes.NewBuffer(raw),
+	return ResponseRecorder{
+		Code:    code,
+		Headers: http.Header{"Content-Type": []string{"application/json"}},
+		Body:    bytes.NewBuffer(raw),
 	}
 }
 
-func withLocationResponseRecorder(it vocab.Item, code int, url string) httptest.ResponseRecorder {
+func withLocationResponseRecorder(it vocab.Item, code int, url string) ResponseRecorder {
 	raw, _ := vocab.MarshalJSON(it)
-	return httptest.ResponseRecorder{
+	return ResponseRecorder{
 		Code: code,
-		HeaderMap: http.Header{
+		Headers: http.Header{
 			"Content-Type": []string{jsonld.ContentType},
 			"Location":     []string{url},
 		},
@@ -52,7 +58,7 @@ func itemActivityHandler(it vocab.Item, status int) ActivityHandlerFn {
 	}
 }
 
-func runHTTPFuncHandlerTests(fn http.HandlerFunc, r *http.Request, want httptest.ResponseRecorder) func(*testing.T) {
+func runHTTPFuncHandlerTests(fn http.HandlerFunc, r *http.Request, want ResponseRecorder) func(*testing.T) {
 	return func(t *testing.T) {
 		got := httptest.NewRecorder()
 		fn.ServeHTTP(got, r)
@@ -60,8 +66,9 @@ func runHTTPFuncHandlerTests(fn http.HandlerFunc, r *http.Request, want httptest
 		if got.Code != want.Code {
 			t.Errorf("invalid response code received: %d, expected %d", got.Code, want.Code)
 		}
-		if !cmp.Equal(got.HeaderMap, want.HeaderMap) {
-			t.Errorf("invalid response headers received: %s", cmp.Diff(got.HeaderMap, want.HeaderMap))
+		gotHeaders := got.Result().Header
+		if !cmp.Equal(gotHeaders, want.Headers) {
+			t.Errorf("invalid response headers received: %s", cmp.Diff(gotHeaders, want.Headers))
 		}
 		if got.Body != nil {
 			gotBytes := got.Body.Bytes()
@@ -81,7 +88,7 @@ func TestActivityHandlerFn_ServeHTTP(t *testing.T) {
 		name string
 		afn  ActivityHandlerFn
 		r    *http.Request
-		want httptest.ResponseRecorder
+		want ResponseRecorder
 	}{
 		{
 			name: "invalid method",
@@ -224,7 +231,7 @@ func TestCollectionHandlerFn_ServeHTTP(t *testing.T) {
 		name string
 		cfn  CollectionHandlerFn
 		r    *http.Request
-		want httptest.ResponseRecorder
+		want ResponseRecorder
 	}{
 		{
 			name: "invalid method",
@@ -335,7 +342,7 @@ func TestItemHandlerFn_ServeHTTP(t *testing.T) {
 		name string
 		ifn  ItemHandlerFn
 		r    *http.Request
-		want httptest.ResponseRecorder
+		want ResponseRecorder
 	}{
 		{
 			name: "invalid method",
