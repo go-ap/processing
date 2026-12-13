@@ -153,7 +153,7 @@ func (c *generalOutboxTests) noAuthor(ctx context.Context) error {
 }
 
 func (c *generalOutboxTests) thereIsAValidationError(ctx context.Context) error {
-	expectedErr := errors.Unauthorizedf("missing actor: not allowed to post to outbox %s", c.ReceivedIn)
+	expectedErr := errors.Unauthorizedf("actor is not authorized to access %s collection", c.ReceivedIn)
 	p := c.mp.InitP(processing.WithStorage(c.st))
 	_, err := p.ProcessActivity(c.Activity, c.Author, c.ReceivedIn)
 	if cmp.Equal(err, expectedErr, EquateWeakErrors) {

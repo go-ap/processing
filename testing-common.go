@@ -140,9 +140,20 @@ func areErrors(a, b any) bool {
 func compareErrors(x, y any) bool {
 	xe := x.(error)
 	ye := y.(error)
+
 	sameType := errors.Is(xe, ye) || errors.Is(ye, xe)
+	_, xHasIs := x.(interface{ Is(error) bool })
+	_, yHasIs := y.(interface{ Is(error) bool })
+	_, xHasWrap := x.(interface{ Unwrap() []error })
+	_, yHasWrap := y.(interface{ Unwrap() []error })
+
 	sameMessage := xe.Error() == ye.Error()
-	return sameType || sameMessage
+	// NOTE(marius): if we can't use err.Is or err.Unwrap for either of the errors
+	// we lower the equality requirement only to the error message
+	if !(xHasIs || xHasWrap) || !(yHasIs || yHasWrap) {
+		return sameType || sameMessage
+	}
+	return sameType && sameMessage
 }
 
 var EquateWeakErrors = cmp.FilterValues(areErrors, cmp.Comparer(compareErrors))

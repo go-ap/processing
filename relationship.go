@@ -120,7 +120,7 @@ var UndoableRelationshipActivityTypes = vocab.ActivityVocabularyTypes{
 //   - removes the Follow's Actor from its Object followers collection
 func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.Activity, error) {
 	if toUndo == nil {
-		return toUndo, InvalidActivity("nil relationship activity")
+		return toUndo, InvalidRemoteActivity("nil relationship activity")
 	}
 	errs := make([]error, 0)
 

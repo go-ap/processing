@@ -1,45 +1,12 @@
 package processing
 
 import (
-	"context"
-
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
 )
 
 // ValidUndoActivityTypes are the types we currently support operating Undo on
 var ValidUndoActivityTypes = append(UndoableRelationshipActivityTypes, vocab.CreateType, vocab.AnnounceType)
-
-// ValidateClientNegatingActivity
-func (p P) ValidateClientNegatingActivity(act *vocab.Activity) error {
-	if vocab.IsNil(act.Object) {
-		return errMissingObject(act.Type)
-	}
-	if vocab.IsNil(act.Actor) {
-		return errMissingActor(act.Type)
-	}
-
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
-
-	if ob, err := deref.Load(ctx, act.Object); err != nil {
-		return err
-	} else {
-		act.Object = ob
-	}
-	return vocab.OnActivity(act.Object, func(toUndo *vocab.Activity) error {
-		if vocab.IsNil(toUndo.Actor) {
-			return errors.BadRequestf("unable to Undo activity with nil Actor")
-		}
-		if !ValidUndoActivityTypes.Match(toUndo.Type) {
-			return errors.BadRequestf("Object Activity has wrong type %s, expected one of %v", toUndo.Type, ValidUndoActivityTypes)
-		}
-		if err := p.objectAuthCheckFn(act.Actor, toUndo); err != nil {
-			return errors.BadRequestf("the %s activity has a different actor than its object: %s, expected %s", act.Type, act.Actor.GetLink(), toUndo.Actor.GetLink())
-		}
-		return nil
-	})
-}
 
 // NegatingActivity processes matching activities
 //
@@ -96,7 +63,7 @@ func (p *P) UndoActivity(undo *vocab.Undo) (*vocab.Activity, error) {
 
 func (p *P) undoThisActivity(act vocab.Item) error {
 	if act.GetID() == "" {
-		return InvalidActivity("empty IRI")
+		return InvalidRemoteActivity("empty IRI")
 	}
 	return vocab.OnActivity(act, func(toUndo *vocab.Activity) error {
 		var err error

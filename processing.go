@@ -103,24 +103,27 @@ var (
 	nilLogger      = lw.Nil()
 	nilClient      = emptyClient{}
 	defaultOptions = options{
-		l:                 nilLogger,
-		c:                 nilClient,
-		retries:           DefaultRetryCount,
-		createIDFn:        emptyIDGenerator,
-		localIRICheckFn:   defaultLocalIRICheck,
-		actorKeyGenFn:     defaultKeyGenerator,
-		timeNowFn:         defaultTimeNowFn,
-		objectAuthCheckFn: authorAuthorizationCheck,
-		iriTyper:          pathTyper{},
+		l:               nilLogger,
+		c:               nilClient,
+		retries:         DefaultRetryCount,
+		createIDFn:      emptyIDGenerator,
+		localIRICheckFn: defaultLocalIRICheck,
+		actorKeyGenFn:   defaultKeyGenerator,
+		iriTyper:        pathTyper{},
+		timeNowFn:       defaultTimeNowFn,
 	}
 )
 
 func New(o ...OptionFn) *P {
-	opts := defaultOptions
+	p := P{options: defaultOptions}
 	for _, fn := range o {
-		fn(&opts)
+		fn(&p.options)
 	}
-	p := P{options: opts}
+
+	if p.s != nil {
+		p.objectAuthCheckFn = authorAuthorizationCheck(p.s)
+	}
+
 	return &p
 }
 
@@ -132,9 +135,9 @@ func WithSynchronousProcessing(p *options) {
 	p.async = false
 }
 
-// WithInboundCollectionValidationSkip configures the processor to skip checking that the collection in which the
+// WithoutInboundCollectionValidation configures the processor to skip checking that the collection in which the
 // activity that's being processed has been received, actually exists.
-func WithInboundCollectionValidationSkip(p *options) {
+func WithoutInboundCollectionValidation(p *options) {
 	p.skipValidationOnInboundCollections = true
 }
 
@@ -259,13 +262,17 @@ func validateLocalIRI(s Store, iris ...vocab.IRI) vocab.IRIs {
 // The "author" parameter is the Actor that has been determined to be the Activity's author.
 func (p P) ProcessActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(it) {
-		return nil, InvalidActivity("received nil")
+		return nil, InvalidRemoteActivity("received nil")
 	}
 	p.l = p.l.WithContext(lw.Ctx{"in": receivedIn, "type": it.GetType(), "author": author.ID})
 	p.l.Debugf("Started")
 	defer func(start time.Time) {
 		p.l.WithContext(lw.Ctx{"duration": time.Since(start)}).Debugf("Ended")
 	}(time.Now().Round(0))
+
+	if err := p.ValidateActivity(it, author, receivedIn); err != nil {
+		return it, err
+	}
 
 	switch {
 	case IsOutbox(receivedIn):

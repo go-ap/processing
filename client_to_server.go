@@ -47,12 +47,9 @@ type C2SProcessor interface {
 // servers and servers sending responses to clients.
 func (p *P) ProcessClientActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(it) {
-		return nil, InvalidActivity("is nil")
+		return nil, InvalidRemoteActivity("is nil")
 	}
 
-	if err := p.ValidateClientActivity(it, author, receivedIn); err != nil {
-		return it, err
-	}
 	// NOTE(marius): the separation between transitive and intransitive activities overlaps the separation we're
 	//  using in the processingClientActivity function between the ActivityStreams use case motivation separation.
 	//  https://www.w3.org/TR/activitystreams-vocabulary/

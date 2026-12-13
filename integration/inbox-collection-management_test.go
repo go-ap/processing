@@ -49,7 +49,7 @@ func (i *inboxCollectionManagementTests) theObjectWillBeAddedToTheTargetCollecti
 	t := godog.T(ctx)
 
 	targetID := RootID.AddPath("target-collection")
-	target := build.Collection(build.WithID(targetID))
+	target := build.Collection(build.WithID(targetID), build.WithAttributedTo(i.Author.ID))
 
 	st := Storage(WithMocks(Author, target))
 	ms := Remote(WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))))
@@ -117,6 +117,7 @@ func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginColl
 	target := build.Collection(
 		build.WithID(targetID),
 		build.WithTotalItems(1),
+		build.WithAttributedTo(i.Author.ID),
 		build.WithItems(object),
 	)
 

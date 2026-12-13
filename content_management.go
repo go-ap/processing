@@ -74,26 +74,34 @@ func defaultIDGenerator(base vocab.IRI) IDGenerator {
 	}
 }
 
-func authorAuthorizationCheck(actor, ob vocab.Item) error {
-	actorIRI := actor.GetLink()
-	allowedIRIs := make(vocab.IRIs, 0)
-	_ = vocab.OnActivity(ob, func(act *vocab.Activity) error {
-		// NOTE(marius): actor is allowed to undo the activity
-		return allowedIRIs.Append(act.Actor.GetLink())
-	})
-	_ = vocab.OnObject(ob, func(ob *vocab.Object) error {
-		if attrTo := ob.AttributedTo; !vocab.IsNil(attrTo) {
-			// NOTE(marius): attributedTo matches the actor
-			_ = allowedIRIs.Append(attrTo.GetLink())
+func authorAuthorizationCheck(st Store) func(actor, ob vocab.Item) error {
+	d := dereferencer{s: st}
+	return func(actor, ob vocab.Item) (err error) {
+		ob, err = d.Load(context.Background(), ob)
+		if err != nil {
+			return err
 		}
-		// NOTE(marius): an actor is allowed to change itself
-		return allowedIRIs.Append(ob.ID)
-	})
 
-	if allowedIRIs.Contains(actorIRI) {
-		return nil
+		actorIRI := actor.GetLink()
+		allowedIRIs := make(vocab.IRIs, 0)
+		_ = vocab.OnActivity(ob, func(act *vocab.Activity) error {
+			// NOTE(marius): actor is allowed to undo the activity
+			return allowedIRIs.Append(act.Actor.GetLink())
+		})
+		_ = vocab.OnObject(ob, func(ob *vocab.Object) error {
+			if attrTo := ob.AttributedTo; !vocab.IsNil(attrTo) {
+				// NOTE(marius): attributedTo matches the actor
+				_ = allowedIRIs.Append(attrTo.GetLink())
+			}
+			// NOTE(marius): an actor is allowed to change itself
+			return allowedIRIs.Append(ob.ID)
+		})
+
+		if allowedIRIs.Contains(actorIRI) {
+			return nil
+		}
+		return errors.Unauthorizedf("actor does not own the object being updated")
 	}
-	return errors.Unauthorizedf("actor does not own the object being updated")
 }
 
 func emptyAuthorizationCheck(_, _ vocab.Item) error {
@@ -321,7 +329,7 @@ func (p *P) CreateActivityFromClient(act *vocab.Activity) (*vocab.Activity, erro
 // Currently this means only removal of the Create object
 func (p P) UndoCreateActivity(create *vocab.Activity) (*vocab.Activity, error) {
 	if create == nil {
-		return create, InvalidActivity("nil Create activity")
+		return create, InvalidRemoteActivity("nil Create activity")
 	}
 	errs := make([]error, 0)
 	toRemove := create.ID

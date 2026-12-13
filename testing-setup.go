@@ -47,6 +47,8 @@ func (mp *MockPlumbing) InitP(fns ...MockInitFn) *P {
 
 	// NOTE(marius): we usually want the processing to be done synchronously
 	initFns = append(initFns, WithSynchronousProcessing)
+	// NOTE(marius): we don't want to check if the receiving collection exists
+	initFns = append(initFns, WithoutInboundCollectionValidation)
 	// NOTE(marius): no retries for testing
 	initFns = append(initFns, WithDisseminationRetryCount(0))
 	// NOTE(marius): plug the mock ID and time generator into the processor

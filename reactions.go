@@ -114,7 +114,7 @@ func (p *P) AppreciationActivity(act *vocab.Activity) (*vocab.Activity, error) {
 // removal of the Like/Dislike Activity from the object's `likes` collection
 func (p *P) UndoAppreciationActivity(like *vocab.Activity) (*vocab.Activity, error) {
 	if like == nil {
-		return like, InvalidActivity("nil Like activity")
+		return like, InvalidRemoteActivity("nil Like activity")
 	}
 	errs := make([]error, 0)
 	toRemove := like.GetLink()

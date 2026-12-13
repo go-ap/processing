@@ -62,10 +62,6 @@ func (p P) ProcessServerActivity(it vocab.Item, author vocab.Actor, receivedIn v
 		return it, err
 	}
 
-	if err = p.ValidateServerActivity(it, author, receivedIn); err != nil {
-		return it, err
-	}
-
 	// NOTE(marius): the separation between transitive and intransitive activities overlaps the separation we're
 	//  using in the processingClientActivity function between the ActivityStreams motivations separation.
 	//  This means that 'it' should probably be treated as a vocab.Item until the last possible moment.

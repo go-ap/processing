@@ -14,7 +14,7 @@ import (
 // The origin can be used to identify the context from which the object originated.
 func (p *P) AddActivity(add *vocab.Add, _ vocab.IRI) (*vocab.Activity, error) {
 	if vocab.IsNil(add) {
-		return nil, InvalidActivity("nil Add activity")
+		return nil, InvalidRemoteActivity("nil Add activity")
 	}
 	if vocab.IsNil(add.Object) {
 		return nil, InvalidActivityObject("unable to Add nil object")
@@ -54,7 +54,7 @@ func (p *P) AddActivity(add *vocab.Add, _ vocab.IRI) (*vocab.Activity, error) {
 // If specified, the origin indicates the context from which the object is being removed.
 func (p *P) RemoveActivity(remove *vocab.Remove, _ vocab.IRI) (*vocab.Activity, error) {
 	if vocab.IsNil(remove) {
-		return nil, InvalidActivity("nil Remove activity")
+		return nil, InvalidRemoteActivity("nil Remove activity")
 	}
 	if vocab.IsNil(remove.Object) {
 		return nil, InvalidActivityObject("unable to Remove nil object")
@@ -94,7 +94,7 @@ func (p *P) RemoveActivity(remove *vocab.Remove, _ vocab.IRI) (*vocab.Activity, 
 // If the origin or target are not specified, either can be determined by context.
 func (p *P) MoveActivity(move *vocab.Activity, _ vocab.IRI) (*vocab.Activity, error) {
 	if vocab.IsNil(move) {
-		return nil, InvalidActivity("nil Move activity")
+		return nil, InvalidRemoteActivity("nil Move activity")
 	}
 
 	// NOTE(marius): for the special case of the Move activity having its Object being identical to the Origin
@@ -151,7 +151,7 @@ func (p *P) MoveActivity(move *vocab.Activity, _ vocab.IRI) (*vocab.Activity, er
 // We documented why we want this in https://todo.sr.ht/~mariusor/go-activitypub/366
 func (p *P) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
 	if vocab.IsNil(move) {
-		return nil, InvalidActivity("Move activity is nil")
+		return nil, InvalidRemoteActivity("Move activity is nil")
 	}
 
 	origin := move.Origin

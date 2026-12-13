@@ -185,7 +185,7 @@ func (o *outboxReactionsTests) aReceivingAnActivityFromABlockedActor(ctx context
 }
 
 func (o *outboxReactionsTests) thereIsAValidationError(ctx context.Context) error {
-	expectedErr := errors.Unauthorizedf("actor %s does not own the current outbox %s", "~blocked", Author.Outbox.GetLink())
+	expectedErr := errors.Unauthorizedf("actor is not authorized to access %s collection", Author.Outbox.GetLink())
 	p := o.mp.InitP(processing.WithStorage(o.st))
 	_, err := p.ProcessActivity(o.Activity, o.Author, o.ReceivedIn)
 	if !cmp.Equal(err, expectedErr, EquateWeakErrors) {

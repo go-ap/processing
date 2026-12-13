@@ -2,12 +2,15 @@ package processing
 
 import (
 	"fmt"
+	"net/url"
 	"testing"
 
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/activitypub/build"
+	"github.com/go-ap/errors"
 	conformance "github.com/go-ap/storage-conformance-suite"
+	"github.com/google/go-cmp/cmp"
 )
 
 func ExampleP_ValidateActivity_in_inbox() {
@@ -29,16 +32,18 @@ func ExampleP_ValidateActivity_in_inbox() {
 		WithClient(emptyClient{}),
 	)
 
+	// We save the receiving actor and its collections locally
 	local := build.Person(
 		build.WithID("http://social.example.com/alice"),
-		build.WithInbox(vocab.IRI("http://social.example.com/alice/inbox")),
-		build.WithOutbox(vocab.IRI("http://social.example.com/alice/outbox")),
+		build.WithInbox(),
+		build.WithOutbox(),
 	)
-	// We save the receiving actor and its collections locally
-	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(local)))
-	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(local)))
 	_, _ = storage.Save(local)
+
+	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(local)), build.WithAudience(vocab.PublicNS))
 	_, _ = storage.Save(inbox)
+
+	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(local)), build.WithAttributedTo(local))
 	_, _ = storage.Save(outbox)
 
 	// This is an actor extracted from the HTTP request authorization
@@ -47,9 +52,16 @@ func ExampleP_ValidateActivity_in_inbox() {
 	// HTTP-Signatures, and OAuth2 bearer tokens.
 	authorized := build.Person(
 		build.WithID("http://example.com/~jdoe"),
-		build.WithInbox(vocab.IRI("http://example.com/~jdoe/inbox")),
-		build.WithOutbox(vocab.IRI("http://example.com/~jdoe/outbox")),
+		build.WithInbox(),
+		build.WithOutbox(),
 	)
+
+	remoteInbox := build.OrderedCollection(
+		build.WithID(vocab.Inbox.IRI(authorized)),
+		build.WithAttributedTo(authorized.ID),
+		build.WithAudience(vocab.PublicNS),
+	)
+	_, _ = storage.Save(remoteInbox)
 
 	// The authorized actor should be available locally to avoid an
 	// outbound fetch request for it.
@@ -59,6 +71,7 @@ func ExampleP_ValidateActivity_in_inbox() {
 	// so it will fail validation.
 	activity := build.Create(
 		build.WithActor(authorized),
+		build.Link(build.WithHref("http://example.com")),
 	)
 
 	// The processor needs to know the URL on which the current request has
@@ -71,7 +84,7 @@ func ExampleP_ValidateActivity_in_inbox() {
 	fmt.Printf("error: %v\n", err)
 
 	// Output:
-	// error: Activity is not valid: empty activity id
+	// error: Activity is not valid: empty ID
 }
 
 func ExampleP_ValidateActivity_in_outbox() {
@@ -93,8 +106,8 @@ func ExampleP_ValidateActivity_in_outbox() {
 		build.WithID("http://example.com/~jdoe"),
 		build.WithOutbox(vocab.IRI("http://example.com/~jdoe/outbox")),
 	)
-	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(actor)))
-	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(actor)))
+	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(actor)), build.WithAttributedTo(actor))
+	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(actor)), build.WithAttributedTo(actor))
 	// We save the relevant actor and its collections locally
 	_, _ = storage.Save(actor)
 	_, _ = storage.Save(outbox)
@@ -191,69 +204,39 @@ func (t tLogger) Critf(s string, a ...any) {
 
 var _ lw.Logger = tLogger{}
 
-func Test_defaultValidator_validateLocalIRI(t *testing.T) {
+func TestValidateIRI(t *testing.T) {
 	tests := []struct {
 		name    string
-		arg     vocab.IRI
-		baseIRI vocab.IRIs
-		wantErr bool
+		i       vocab.IRI
+		wantErr error
 	}{
 		{
-			name:    "IP 127.0.2.1",
-			arg:     vocab.IRI("https://127.0.2.1"),
-			wantErr: true,
+			name:    "empty",
+			i:       "",
+			wantErr: InvalidIRI("empty"),
 		},
 		{
-			name:    "IP 127.0.2.1 with port :8443",
-			arg:     vocab.IRI("https://127.0.2.1:8443"),
-			wantErr: true,
+			name: "invalid",
+			i:    "://example.com",
+			wantErr: errors.Annotatef(
+				&url.Error{Op: "parse", URL: "://example.com", Err: errors.Newf("missing protocol scheme")},
+				"URL could not be parsed: ://example.com",
+			),
 		},
 		{
-			name:    "localhost",
-			arg:     vocab.IRI("https://localhost"),
-			wantErr: true,
+			name: "valid path",
+			i:    "/path",
 		},
 		{
-			name:    "example.com host",
-			arg:     vocab.IRI("https://example.com"),
-			wantErr: true,
-		},
-		{
-			name: "example.com host with set baseIRIs",
-			baseIRI: vocab.IRIs{
-				vocab.IRI("https://example.com"),
-			},
-			arg:     vocab.IRI("https://example.com"),
-			wantErr: false,
-		},
-		{
-			name: "fedbox host with multiple baseIRIs",
-			baseIRI: vocab.IRIs{
-				vocab.IRI("http://localhost"),
-				vocab.IRI("http://fedbox"),
-				vocab.IRI("https://example.com"),
-			},
-			arg:     vocab.IRI("https://fedbox"),
-			wantErr: false,
-		},
-		{
-			name: "example.com host with multiple baseIRIs",
-			baseIRI: vocab.IRIs{
-				vocab.IRI("http://localhost"),
-				vocab.IRI("http://fedbox"),
-				vocab.IRI("https://example1.com"),
-			},
-			arg:     vocab.IRI("https://example.com"),
-			wantErr: true,
+			name: "valid full url",
+			i:    "http://example.com",
 		},
 	}
-
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			p := P{baseIRI: tt.baseIRI, l: tLogger{t}}
-
-			if err := p.validateLocalIRI(tt.arg); (err != nil) != tt.wantErr {
-				t.Errorf("validateLocalIRI() error = %v, wantErr %v", err, tt.wantErr)
+			err := ValidateIRI(tt.i)
+			if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+				t.Errorf("ValidateIRI() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
 			}
 		})
 	}

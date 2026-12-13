@@ -47,7 +47,7 @@ func TestP_AddActivity(t *testing.T) {
 	}{
 		{
 			name:    "empty",
-			wantErr: InvalidActivity("nil Add activity"),
+			wantErr: InvalidRemoteActivity("nil Add activity"),
 		},
 		{
 			name: "add jdoe to his own followers",
@@ -165,7 +165,7 @@ func TestP_RemoveActivity(t *testing.T) {
 	}{
 		{
 			name:    "empty",
-			wantErr: InvalidActivity("nil Remove activity"),
+			wantErr: InvalidRemoteActivity("nil Remove activity"),
 		},
 		{
 			name:  "remove jdoe from his own followers",
@@ -265,7 +265,7 @@ func TestP_MoveActivity(t *testing.T) {
 	}{
 		{
 			name:    "empty",
-			wantErr: InvalidActivity("nil Move activity"),
+			wantErr: InvalidRemoteActivity("nil Move activity"),
 		},
 		{
 			name:  "move jdoe from followers to following",

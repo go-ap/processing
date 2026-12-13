@@ -1,29 +1,10 @@
 package processing
 
 import (
-	"context"
-
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
 )
-
-// ValidateClientNotificationActivity
-func (p P) ValidateClientNotificationActivity(act *vocab.Activity) error {
-	if vocab.IsNil(act.Object) {
-		return InvalidActivityObject("is nil")
-	}
-
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
-
-	if ob, err := deref.Load(ctx, act.Object); err != nil {
-		return err
-	} else {
-		act.Object = ob
-	}
-	return nil
-}
 
 // NotificationActivity processes matching activities
 //
@@ -92,7 +73,7 @@ func (p P) NotificationActivity(act *vocab.Activity, _ vocab.IRI) (*vocab.Activi
 
 func (p *P) UndoAnnounceActivity(announce *vocab.Activity) (*vocab.Activity, error) {
 	if announce == nil {
-		return announce, InvalidActivity("nil Announce activity")
+		return announce, InvalidRemoteActivity("nil Announce activity")
 	}
 	if vocab.IsNil(announce.Object) {
 		return announce, InvalidActivityObject("is nil for %T[%s]", announce, announce.GetType())

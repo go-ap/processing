@@ -124,7 +124,7 @@ func ExampleP_ProcessActivity_in_inbox() {
 	)
 
 	// We save the receiving actor and its collections locally
-	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(local)))
+	inbox := build.OrderedCollection(build.WithID(vocab.Inbox.IRI(local)), build.WithAudience(vocab.PublicNS))
 	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(local)))
 	_, _ = storage.Save(local)
 	_, _ = storage.Save(inbox)

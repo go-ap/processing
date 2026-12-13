@@ -52,7 +52,7 @@ func (p P) disseminateToRemoteCollections(it vocab.Item, iris ...vocab.IRI) erro
 		return nil
 	}
 	if vocab.IsNil(it) {
-		return InvalidActivity("is nil")
+		return InvalidRemoteActivity("is nil")
 	}
 
 	if p.c == nil {

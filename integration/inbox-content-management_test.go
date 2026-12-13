@@ -69,7 +69,12 @@ func (i *inboxContentManagementTests) aCreateActivityIsReceived() error {
 func (i *inboxContentManagementTests) processingIsSuccessfulAndObjectMatches(ctx context.Context) error {
 	t := godog.T(ctx)
 
-	st := Storage(WithMocks(Author))
+	inbox := build.OrderedCollection(
+		build.WithID(vocab.Inbox.IRI(Author)),
+		build.WithAudience(vocab.PublicNS),
+	)
+
+	st := Storage(WithMocks(Author, inbox))
 	ms := Remote(
 		WithClientActorKey(Author, Ed2559Key),
 		WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))),
@@ -366,6 +371,7 @@ func Test_Inbox_Update(t *testing.T) {
 	updateID := vocab.IRI("http://example.com/~jdoe/upd-1")
 	update := build.Update(
 		build.WithID(updateID),
+		build.WithActor(RemoteAuthorID),
 		build.WithObject(updated),
 	)
 	st := Storage(WithMocks(Author, original))
