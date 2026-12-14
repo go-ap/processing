@@ -43,7 +43,7 @@ func (o *outboxCollectionManagementTests) initScenario(ctx *godog.ScenarioContex
 
 func (o *outboxCollectionManagementTests) anActivityWithObjectAndATargetCollectionIsReceived(ctx context.Context) error {
 	targetID := RootID.AddPath("target")
-	target := build.OrderedCollection(build.WithID(targetID))
+	target := build.OrderedCollection(build.WithID(targetID), build.WithAttributedTo(AuthorID))
 
 	noteID := RootID.AddPath("to-move")
 	toAdd := build.Note(
@@ -105,6 +105,7 @@ func (o *outboxCollectionManagementTests) anActivityWithAnObjectAndAnOriginColle
 	originID := RootID.AddPath("target")
 	target := build.OrderedCollection(
 		build.WithID(originID),
+		build.WithAttributedTo(AuthorID),
 		build.WithTotalItems(1),
 		build.WithItems(toRemove),
 	)
@@ -168,7 +169,7 @@ func Test_Outbox_Add(t *testing.T) {
 		mp := MockPlumbing{}
 
 		targetID := RootID.AddPath("target")
-		target := build.OrderedCollection(build.WithID(targetID))
+		target := build.OrderedCollection(build.WithID(targetID), build.WithAttributedTo(AuthorID))
 
 		noteID := RootID.AddPath("to-move")
 		toAdd := build.Note(

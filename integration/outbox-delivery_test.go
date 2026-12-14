@@ -343,7 +343,10 @@ func (o *deliveryOutboxTests) theRecipientsReceiveANonFlattenedActivityObject(ct
 }
 
 func (o *deliveryOutboxTests) anAddActivityIsReceived(ctx context.Context) error {
-	target := build.Collection(build.WithID(RemoteRootID.AddPath("target")))
+	target := build.Collection(
+		build.WithID(RemoteRootID.AddPath("target")),
+		build.WithAttributedTo(AuthorID),
+	)
 	o.st = Storage(WithMocks(Author, target))
 
 	o.Author = *Author

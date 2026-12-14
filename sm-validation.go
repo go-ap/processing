@@ -230,11 +230,11 @@ func (v *validator) validateServerActivity(ctx context.Context, act vocab.Item, 
 			}
 			switch {
 			case vocab.ContentManagementActivityTypes.Match(typ) && !vocab.RelationshipType.Match(act.Object.GetType()):
-				return v.validateRemoteContentManagementActivity(ctx, act)
+				_, err = v.validateRemoteContentManagementActivity(ctx, act)
 			case vocab.CollectionManagementActivityTypes.Match(typ):
-				return v.validateRemoteCollectionManagementActivity(ctx, act)
+				_, err = v.validateLocalCollectionManagementActivity(ctx, act)
 			}
-			return nil
+			return err
 		})
 		if err != nil {
 			return act, err
@@ -243,23 +243,23 @@ func (v *validator) validateServerActivity(ctx context.Context, act vocab.Item, 
 	return act, nil
 }
 
-func (v *validator) validateRemoteContentManagementActivity(ctx context.Context, act *vocab.Activity) error {
+func (v *validator) validateRemoteContentManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
-		return errors.BadRequestf("nil object for %v activity", act.Type)
+		return act, errors.BadRequestf("nil object for %v activity", act.Type)
 	}
 	typ := act.Type
 	if needFullObjectTypes.Match(typ) {
 		if err := propMustBeObject(act, vocab.ObjectOf); err != nil {
-			return errors.NewBadRequest(err, "%v activity needs a full object", typ)
+			return act, errors.NewBadRequest(err, "%v activity needs a full object", typ)
 		}
 	}
 
 	if !(vocab.ActivityVocabularyTypes{vocab.UpdateType, vocab.DeleteType}).Match(act.Type) {
 		// NOTE(marius) exit early
-		return nil
+		return act, nil
 	}
 
-	return vocab.OnItem(act.Object, func(ob vocab.Item) error {
+	err := vocab.OnItem(act.Object, func(ob vocab.Item) error {
 		if vocab.ActivityTypes.Match(ob.GetType()) {
 			return errors.BadRequestf("trying to modify an immutable activity")
 		}
@@ -285,9 +285,10 @@ func (v *validator) validateRemoteContentManagementActivity(ctx context.Context,
 		ob = found
 		return nil
 	})
+	return act, err
 }
 
-func (v *validator) validateRemoteCollectionManagementActivity(ctx context.Context, act *vocab.Activity) (err error) {
+func (v *validator) validateLocalCollectionManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	if !vocab.IsNil(act.Target) {
 		// NOTE(marius): the target is either a local object, and we need to
 		// make sure the actor is allowed to operate on it, or is a remote object
@@ -295,14 +296,15 @@ func (v *validator) validateRemoteCollectionManagementActivity(ctx context.Conte
 		target, err := v.validateLocalObject(ctx, act.Target)
 		if err != nil {
 			if target, err = v.validateRemoteObject(ctx, act.Target); err != nil {
-				return err
+				return act, err
 			}
 		}
 		act.Target = target
 	}
+	var err error
 	if !vocab.IsNil(act.Origin) {
 		if act.Origin, err = v.validateRemoteObject(ctx, act.Origin); err != nil {
-			return err
+			return act, err
 		}
 	}
 
@@ -328,18 +330,18 @@ func (v *validator) validateRemoteCollectionManagementActivity(ctx context.Conte
 	typ := act.Type
 	switch {
 	case vocab.AddType.Match(typ):
-		return vocab.OnItem(act.Target, checkForActorPermissions)
+		return act, vocab.OnItem(act.Target, checkForActorPermissions)
 	case vocab.RemoveType.Match(typ):
-		return vocab.OnItem(act.Target, checkForActorPermissions)
+		return act, vocab.OnItem(act.Target, checkForActorPermissions)
 	case vocab.MoveType.Match(typ):
 		if err = vocab.OnItem(act.Target, checkForActorPermissions); err != nil {
-			return err
+			return act, err
 		}
 		if err = vocab.OnItem(act.Origin, checkForActorPermissions); err != nil {
-			return err
+			return act, err
 		}
 	}
-	return nil
+	return act, nil
 }
 
 func (v *validator) validateLocalObject(ctx context.Context, o vocab.Item) (vocab.Item, error) {
@@ -463,6 +465,8 @@ func (v *validator) validateClientActivity(ctx context.Context, act vocab.Item, 
 			switch {
 			case vocab.ContentManagementActivityTypes.Match(typ) && !obIsRelationship:
 				_, err = v.validateClientContentManagementActivity(ctx, act)
+			case vocab.CollectionManagementActivityTypes.Match(typ):
+				_, err = v.validateLocalCollectionManagementActivity(ctx, act)
 			case vocab.ReactionsActivityTypes.Match(typ):
 				_, err = v.validateClientReactionsActivity(ctx, act)
 			case vocab.NotificationActivityTypes.Match(typ):
@@ -660,60 +664,4 @@ func (v *validator) validateClientNegatingActivity(ctx context.Context, act *voc
 		return nil
 	})
 	return act, err
-}
-
-func (v *validator) validateServerCollectionManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
-	if !vocab.IsNil(act.Target) {
-		// NOTE(marius): the target is either a local object, and we need to
-		// make sure the actor is allowed to operate on it, or is a remote object
-		// and we don't need to do any local processing.
-		target, err := v.validateLocalObject(ctx, act.Target)
-		if err != nil {
-			if target, err = v.validateRemoteObject(ctx, act.Target); err != nil {
-				return nil, err
-			}
-		}
-		act.Target = target
-	}
-	var err error
-	if !vocab.IsNil(act.Origin) {
-		if act.Origin, err = v.validateRemoteObject(ctx, act.Origin); err != nil {
-			return nil, err
-		}
-	}
-
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
-
-	checkForActorPermissions := func(ob vocab.Item) error {
-		if len(ob.GetLink()) == 0 {
-			return errors.BadRequestf("empty object id for %v activity", act.Type)
-		}
-
-		found, err := deref.Load(ctx, ob.GetLink())
-		if err != nil || vocab.IsNil(found) || vocab.IsIRI(found) {
-			return errors.Annotatef(err, "failed to dereference object")
-		}
-		// NOTE(marius): check if found object is modifiable for the current activity actor.
-		if err = v.objectAuthCheckFn(act.Actor, found); err != nil {
-			return err
-		}
-		ob = found
-		return nil
-	}
-
-	typ := act.Type
-	switch {
-	case vocab.AddType.Match(typ):
-		return act, vocab.OnItem(act.Target, checkForActorPermissions)
-	case vocab.RemoveType.Match(typ):
-		return act, vocab.OnItem(act.Target, checkForActorPermissions)
-	case vocab.MoveType.Match(typ):
-		if err = vocab.OnItem(act.Target, checkForActorPermissions); err != nil {
-			return act, err
-		}
-		if err = vocab.OnItem(act.Origin, checkForActorPermissions); err != nil {
-			return act, err
-		}
-	}
-	return act, nil
 }
