@@ -1,6 +1,7 @@
 package processing
 
 import (
+	"context"
 	"testing"
 
 	"git.sr.ht/~mariusor/lw"
@@ -25,13 +26,23 @@ func mockStorage(t *testing.T) Store {
 	return store
 }
 
-func mockProcessor(t *testing.T) *P {
+func mockP(t *testing.T) *P {
 	ll := lw.Dev(lw.SetOutput(t.Output()))
 	mp := MockPlumbing{}
 	return mp.InitP(
 		WithLogger(ll),
 		WithStorage(mockStorage(t)),
 	)
+}
+
+func mockProcessor(t *testing.T) processor {
+	ll := lw.Dev(lw.SetOutput(t.Output()))
+	mp := MockPlumbing{}
+	p := processor{options: defaultOptions}
+	for _, fn := range mp.opts(WithLogger(ll), WithStorage(mockStorage(t))) {
+		fn(&p.options)
+	}
+	return p
 }
 
 func TestP_AddActivity(t *testing.T) {
@@ -118,7 +129,7 @@ func TestP_AddActivity(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			p := mockProcessor(t)
-			got, err := p.AddActivity(tt.args.add, tt.args.in)
+			got, err := p.AddActivity(context.TODO(), tt.args.add, tt.args.in)
 			if !cmp.Equal(tt.wantErr, err, EquateWeakErrors) {
 				t.Errorf("AddActivity() error = %s", cmp.Diff(tt.wantErr, err))
 				return
@@ -129,22 +140,24 @@ func TestP_AddActivity(t *testing.T) {
 			if vocab.IsNil(got) {
 				return
 			}
-			_ = vocab.OnItem(got.Target, func(tgt vocab.Item) error {
-				col, err := p.s.Load(tgt.GetLink())
-				if err != nil {
-					t.Errorf("AddActivity() unable to load target form storage: %+v", err)
-					return nil
-				}
-				target, ok := col.(vocab.CollectionInterface)
-				if !ok {
-					t.Errorf("AddActivity() got Activity %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
-					return nil
-				}
-				return vocab.OnItem(got.Object, func(item vocab.Item) error {
-					if !target.Contains(item) {
-						t.Errorf("AddActivity() got Activity %T object %s can't be found in %#v", got, item.GetLink(), tgt)
+			_ = vocab.OnActivity(got, func(got *vocab.Activity) error {
+				return vocab.OnItem(got.Target, func(tgt vocab.Item) error {
+					col, err := p.s.Load(tgt.GetLink())
+					if err != nil {
+						t.Errorf("AddActivity() unable to load target form storage: %+v", err)
+						return nil
 					}
-					return nil
+					target, ok := col.(vocab.CollectionInterface)
+					if !ok {
+						t.Errorf("AddActivity() got Activity %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
+						return nil
+					}
+					return vocab.OnItem(got.Object, func(item vocab.Item) error {
+						if !target.Contains(item) {
+							t.Errorf("AddActivity() got Activity %T object %s can't be found in %#v", got, item.GetLink(), tgt)
+						}
+						return nil
+					})
 				})
 			})
 		})
@@ -218,7 +231,7 @@ func TestP_RemoveActivity(t *testing.T) {
 				_ = p.s.AddTo(tt.args.remove.Target.GetLink(), tt.items...)
 			}
 
-			got, err := p.RemoveActivity(tt.args.remove, tt.args.in)
+			got, err := p.RemoveActivity(context.TODO(), tt.args.remove, tt.args.in)
 			if !cmp.Equal(tt.wantErr, err, EquateWeakErrors) {
 				t.Errorf("RemoveActivity() error = %s", cmp.Diff(tt.wantErr, err))
 				return
@@ -229,22 +242,24 @@ func TestP_RemoveActivity(t *testing.T) {
 			if vocab.IsNil(got) {
 				return
 			}
-			_ = vocab.OnItem(got.Target, func(tgt vocab.Item) error {
-				col, err := p.s.Load(tgt.GetLink())
-				if err != nil {
-					t.Errorf("RemoveActivity() unable to load target form storage: %+v", err)
-					return nil
-				}
-				target, ok := col.(vocab.CollectionInterface)
-				if !ok {
-					t.Errorf("RemoveActivity() got %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
-					return nil
-				}
-				return vocab.OnItem(got.Object, func(item vocab.Item) error {
-					if target.Contains(item) {
-						t.Errorf("RemoveActivity() got %T object %s can still be found in %#v", got, item.GetLink(), tgt)
+			_ = vocab.OnActivity(got, func(got *vocab.Activity) error {
+				return vocab.OnItem(got.Target, func(tgt vocab.Item) error {
+					col, err := p.s.Load(tgt.GetLink())
+					if err != nil {
+						t.Errorf("RemoveActivity() unable to load target form storage: %+v", err)
+						return nil
 					}
-					return nil
+					target, ok := col.(vocab.CollectionInterface)
+					if !ok {
+						t.Errorf("RemoveActivity() got %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
+						return nil
+					}
+					return vocab.OnItem(got.Object, func(item vocab.Item) error {
+						if target.Contains(item) {
+							t.Errorf("RemoveActivity() got %T object %s can still be found in %#v", got, item.GetLink(), tgt)
+						}
+						return nil
+					})
 				})
 			})
 		})
@@ -326,7 +341,7 @@ func TestP_MoveActivity(t *testing.T) {
 				_ = p.s.AddTo(tt.args.move.Origin.GetLink(), it)
 			}
 
-			got, err := p.MoveActivity(tt.args.move, tt.args.in)
+			got, err := p.MoveActivity(context.TODO(), tt.args.move, tt.args.in)
 			if !cmp.Equal(tt.wantErr, err, EquateWeakErrors) {
 				t.Errorf("MoveActivity() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
 				return
@@ -337,40 +352,42 @@ func TestP_MoveActivity(t *testing.T) {
 			if vocab.IsNil(got) {
 				return
 			}
-			_ = vocab.OnItem(got.Origin, func(orig vocab.Item) error {
-				col, err := p.s.Load(orig.GetLink())
-				if err != nil {
-					t.Errorf("MoveActivity() unable to load origin form storage: %+v", err)
-					return nil
-				}
-				origin, ok := col.(vocab.CollectionInterface)
-				if !ok {
-					t.Errorf("MoveActivity() got Activity %T origin %T is not %T", got, orig, vocab.CollectionInterface(nil))
-					return nil
-				}
-				return vocab.OnItem(got.Object, func(item vocab.Item) error {
-					if origin.Contains(item) {
-						t.Errorf("MoveActivity() got Activity %T object %s still exists origin %#v", got, item.GetLink(), orig)
+			_ = vocab.OnActivity(got, func(got *vocab.Activity) error {
+				_ = vocab.OnItem(got.Origin, func(orig vocab.Item) error {
+					col, err := p.s.Load(orig.GetLink())
+					if err != nil {
+						t.Errorf("MoveActivity() unable to load origin form storage: %+v", err)
+						return nil
 					}
-					return nil
+					origin, ok := col.(vocab.CollectionInterface)
+					if !ok {
+						t.Errorf("MoveActivity() got Activity %T origin %T is not %T", got, orig, vocab.CollectionInterface(nil))
+						return nil
+					}
+					return vocab.OnItem(got.Object, func(item vocab.Item) error {
+						if origin.Contains(item) {
+							t.Errorf("MoveActivity() got Activity %T object %s still exists origin %#v", got, item.GetLink(), orig)
+						}
+						return nil
+					})
 				})
-			})
-			_ = vocab.OnItem(got.Target, func(tgt vocab.Item) error {
-				col, err := p.s.Load(tgt.GetLink())
-				if err != nil {
-					t.Errorf("MoveActivity() unable to load target form storage: %+v", err)
-					return nil
-				}
-				target, ok := col.(vocab.CollectionInterface)
-				if !ok {
-					t.Errorf("MoveActivity() got Activity %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
-					return nil
-				}
-				return vocab.OnItem(got.Object, func(item vocab.Item) error {
-					if !target.Contains(item) {
-						t.Errorf("MoveActivity() got Activity %T object %s can't be found in target %#v", got, item.GetLink(), tgt)
+				return vocab.OnItem(got.Target, func(tgt vocab.Item) error {
+					col, err := p.s.Load(tgt.GetLink())
+					if err != nil {
+						t.Errorf("MoveActivity() unable to load target form storage: %+v", err)
+						return nil
 					}
-					return nil
+					target, ok := col.(vocab.CollectionInterface)
+					if !ok {
+						t.Errorf("MoveActivity() got Activity %T target %T is not %T", got, tgt, vocab.CollectionInterface(nil))
+						return nil
+					}
+					return vocab.OnItem(got.Object, func(item vocab.Item) error {
+						if !target.Contains(item) {
+							t.Errorf("MoveActivity() got Activity %T object %s can't be found in target %#v", got, item.GetLink(), tgt)
+						}
+						return nil
+					})
 				})
 			})
 		})

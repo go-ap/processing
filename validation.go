@@ -46,35 +46,40 @@ func IsInbox(i vocab.IRI) bool {
 
 // IRIBelongsToActor checks if the search iri represents any of the collections associated with the actor.
 func IRIBelongsToActor(iri vocab.IRI, actor vocab.Actor) bool {
-	if vocab.Inbox.IRI(actor).Equals(iri, false) {
+	if iri == "" {
+		return false
+	}
+	if vocab.Inbox.IRI(actor).Equal(iri) {
 		return true
 	}
-	if vocab.Outbox.IRI(actor).Equals(iri, false) {
+	if vocab.Outbox.IRI(actor).Equal(iri) {
+		return true
+	}
+	// The following should not really come into question at any point.
+	// This function should be used for checking inbox/outbox/sharedInbox IRIS
+	if vocab.Following.IRI(actor).Equal(iri) {
+		return true
+	}
+	if vocab.Followers.IRI(actor).Equal(iri) {
+		return true
+	}
+	if vocab.Replies.IRI(actor).Equal(iri) {
+		return true
+	}
+	if vocab.Liked.IRI(actor).Equal(iri) {
+		return true
+	}
+	if vocab.Shares.IRI(actor).Equal(iri) {
+		return true
+	}
+	if vocab.Likes.IRI(actor).Equal(iri) {
 		return true
 	}
 	// If it exists the sharedInbox IRI is a valid collection associated with the actor.
 	if actor.Endpoints != nil && actor.Endpoints.SharedInbox != nil {
-		return actor.Endpoints.SharedInbox.GetLink().Equals(iri, false)
-	}
-	// The following should not really come into question at any point.
-	// This function should be used for checking inbox/outbox/sharedInbox IRIS
-	if vocab.Following.IRI(actor).Equals(iri, false) {
-		return true
-	}
-	if vocab.Followers.IRI(actor).Equals(iri, false) {
-		return true
-	}
-	if vocab.Replies.IRI(actor).Equals(iri, false) {
-		return true
-	}
-	if vocab.Liked.IRI(actor).Equals(iri, false) {
-		return true
-	}
-	if vocab.Shares.IRI(actor).Equals(iri, false) {
-		return true
-	}
-	if vocab.Likes.IRI(actor).Equals(iri, false) {
-		return true
+		if actor.Endpoints.SharedInbox.GetLink().Equal(iri) {
+			return true
+		}
 	}
 	return false
 }
@@ -122,15 +127,4 @@ func ValidateIRI(i vocab.IRI) error {
 		return errors.Annotatef(err, "URL could not be parsed: %s", i)
 	}
 	return nil
-}
-
-func (p *P) ValidateAudienceForRemoteActivity(audience ...vocab.ItemCollection) error {
-	for _, elem := range audience {
-		for _, iri := range elem {
-			if p.IsLocal(iri.GetLink()) || iri.GetLink().Equal(vocab.PublicNS) {
-				return nil
-			}
-		}
-	}
-	return errors.Newf("None of the audience elements is local")
 }

@@ -15,7 +15,7 @@ import (
 // The Reactions use case primarily deals with reactions to content.
 // This can include activities such as liking or disliking content, ignoring updates,
 // flagging content as being inappropriate, accepting or rejecting objects, etc.
-func (p *P) ReactionsActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) ReactionsActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, nil
 	}
@@ -24,22 +24,22 @@ func (p *P) ReactionsActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab
 	case vocab.DislikeType.Match(act.Type):
 		fallthrough
 	case vocab.LikeType.Match(act.Type):
-		return p.AppreciationActivity(act)
+		return p.AppreciationActivity(ctx, act, receivedIn)
 	case vocab.RejectType.Match(act.Type):
 		fallthrough
 	case vocab.TentativeRejectType.Match(act.Type):
 		// I think nothing happens here.
-		return p.RejectActivity(act)
+		return p.RejectActivity(ctx, act, receivedIn)
 	case vocab.TentativeAcceptType.Match(act.Type):
 		fallthrough
 	case vocab.AcceptType.Match(act.Type):
-		return p.AcceptActivity(act, receivedIn)
+		return p.AcceptActivity(ctx, act, receivedIn)
 	case vocab.FlagType.Match(act.Type):
-		return p.FlagActivity(act)
+		return p.FlagActivity(ctx, act, receivedIn)
 	case vocab.BlockType.Match(act.Type):
-		return p.BlockActivity(act, receivedIn)
+		return p.BlockActivity(ctx, act, receivedIn)
 	case vocab.IgnoreType.Match(act.Type):
-		return p.IgnoreActivity(act, receivedIn)
+		return p.IgnoreActivity(ctx, act, receivedIn)
 	}
 	return act, nil
 }
@@ -47,7 +47,7 @@ func (p *P) ReactionsActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab
 // AppreciationActivity
 // The Like(and Dislike) activity indicates the actor likes the object.
 // The side effect of receiving this in an outbox is that the server SHOULD add the object to the actor's liked Collection.
-func (p *P) AppreciationActivity(act *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) AppreciationActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -107,12 +107,12 @@ func (p *P) AppreciationActivity(act *vocab.Activity) (*vocab.Activity, error) {
 	return act, nil
 }
 
-// UndoAppreciationActivity
+// UndoAppreciation
 //
 // Removes the side effects of an existing Appreciation activity (Like or Dislike)
 // Currently this means only removal of the Liked/Disliked object from the actor's `liked` collection and
 // removal of the Like/Dislike Activity from the object's `likes` collection
-func (p *P) UndoAppreciationActivity(like *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) UndoAppreciation(ctx context.Context, like *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if like == nil {
 		return like, InvalidRemoteActivity("nil Like activity")
 	}
@@ -170,7 +170,7 @@ func firstOrItem(it vocab.Item) vocab.Item {
 //
 // If the object of an Accept received to an inbox is a Follow activity previously sent by the receiver, the server
 // SHOULD add the actor to the receiver's Following Collection.
-func (p *P) AcceptActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) AcceptActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -178,7 +178,6 @@ func (p *P) AcceptActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Ac
 		return act, errors.BadRequestf("Missing actor for %s Activity", act.Type)
 	}
 	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
 
 	var err error
 	// dereference object activity
@@ -186,7 +185,7 @@ func (p *P) AcceptActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Ac
 		p.l.WithContext(lw.Ctx{"iri": act.Object.GetLink()}).Warnf("unable to dereference object")
 	}
 	err = vocab.OnActivity(act.Object, func(follow *vocab.Activity) error {
-		if err := dispatchFollowSideEffectToLocalCollections(p, follow); err != nil {
+		if err = p.dispatchFollowSideEffectToLocalCollections(ctx, follow); err != nil {
 			return err
 		}
 		// NOTE(marius): Accepts need to be propagated back to the originating actor if missing from recipients list
@@ -201,7 +200,7 @@ func (p *P) AcceptActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Ac
 	return act, err
 }
 
-func dispatchFollowSideEffectToLocalCollections(p *P, a *vocab.Activity) error {
+func (o *options) dispatchFollowSideEffectToLocalCollections(ctx context.Context, a *vocab.Activity) error {
 	good := vocab.ActivityVocabularyTypes{vocab.FollowType}
 	if !good.Match(a.Type) {
 		return errors.BadRequestf("Object Activity has wrong type %s, expected %v", a.Type, good)
@@ -210,10 +209,10 @@ func dispatchFollowSideEffectToLocalCollections(p *P, a *vocab.Activity) error {
 	errs := make([]error, 0, 2)
 	_ = vocab.OnItem(a.Object, func(ob vocab.Item) error {
 		return vocab.OnItem(a.Actor, func(act vocab.Item) error {
-			if err := p.AddToLocalCollections(act, vocab.Followers.IRI(ob)); err != nil {
+			if err := o.AddToLocalCollections(act, vocab.Followers.IRI(ob)); err != nil {
 				errs = append(errs, err)
 			}
-			if err := p.AddToLocalCollections(ob, vocab.Following.IRI(act)); err != nil {
+			if err := o.AddToLocalCollections(ob, vocab.Following.IRI(act)); err != nil {
 				errs = append(errs, err)
 			}
 			return nil
@@ -222,7 +221,8 @@ func dispatchFollowSideEffectToLocalCollections(p *P, a *vocab.Activity) error {
 	return errors.Join(errs...)
 }
 
-func (p *P) RejectActivity(act *vocab.Activity) (*vocab.Activity, error) {
+// RejectActivity TODO
+func (p *processor) RejectActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -246,7 +246,7 @@ const BlockedCollection = vocab.CollectionPath("blocked")
 // The server SHOULD prevent the blocked user from interacting with any object posted by the actor.
 //
 // Servers SHOULD NOT deliver Block Activities to their object.
-func (p *P) BlockActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) BlockActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -271,7 +271,7 @@ func (p *P) BlockActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Act
 // There isn't any side effect to this activity except delivering it to the inboxes of its recipients.
 // From the list of recipients we remove the Object itself if it represents an Actor being flagged,
 // or its author if it's another type of object.
-func (p *P) FlagActivity(act *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) FlagActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -310,7 +310,7 @@ const IgnoredCollection = vocab.CollectionPath("ignored")
 // IgnoreActivity
 // This relies on custom behavior for the repository, which would allow for an ignored collection,
 // where we save these
-func (p *P) IgnoreActivity(act *vocab.Activity, _ vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) IgnoreActivity(ctx context.Context, act *vocab.Activity, _ vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}

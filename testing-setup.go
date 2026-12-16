@@ -35,7 +35,7 @@ type (
 	MockInitFn any
 )
 
-func (mp *MockPlumbing) InitP(fns ...MockInitFn) *P {
+func (mp *MockPlumbing) opts(fns ...MockInitFn) []OptionFn {
 	initFns := make([]OptionFn, 0, len(fns))
 
 	for _, fn := range fns {
@@ -56,7 +56,11 @@ func (mp *MockPlumbing) InitP(fns ...MockInitFn) *P {
 	initFns = append(initFns, WithLocalIRIChecker(mp.LocalIRI))
 	initFns = append(initFns, WithTimeFn(mp.Now))
 
-	return New(initFns...)
+	return initFns
+}
+
+func (mp *MockPlumbing) InitP(fns ...MockInitFn) *P {
+	return New(mp.opts(fns...)...)
 }
 
 func saveItemsToStorage(storage Store, it ...vocab.Item) {

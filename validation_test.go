@@ -241,3 +241,108 @@ func TestValidateIRI(t *testing.T) {
 		})
 	}
 }
+
+func TestIRIBelongsToActor(t *testing.T) {
+	type args struct {
+		iri   vocab.IRI
+		actor vocab.Actor
+	}
+	tests := []struct {
+		name string
+		args args
+		want bool
+	}{
+		{
+			name: "empty",
+			args: args{},
+			want: false,
+		},
+		{
+			name: "inbox of",
+			args: args{
+				iri:   vocab.Inbox.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "outbox of",
+			args: args{
+				iri:   vocab.Outbox.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "following of",
+			args: args{
+				iri:   vocab.Following.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "followers of",
+			args: args{
+				iri:   vocab.Followers.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "replies of",
+			args: args{
+				iri:   vocab.Replies.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "likes of",
+			args: args{
+				iri:   vocab.Likes.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "liked of",
+			args: args{
+				iri:   vocab.Liked.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "shares of",
+			args: args{
+				iri:   vocab.Shares.IRI(Author),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "sharedInbox of",
+			args: args{
+				iri:   vocab.Inbox.IRI(RootID),
+				actor: *Author,
+			},
+			want: true,
+		},
+		{
+			name: "no blocked",
+			args: args{
+				iri:   BlockedCollection.IRI(Author),
+				actor: *Author,
+			},
+			want: false,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := IRIBelongsToActor(tt.args.iri, tt.args.actor); got != tt.want {
+				t.Errorf("IRIBelongsToActor() = %v, want %v", got, tt.want)
+			}
+		})
+	}
+}

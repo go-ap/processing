@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
 )
@@ -15,17 +17,17 @@ var ValidUndoActivityTypes = append(UndoableRelationshipActivityTypes, vocab.Cre
 // The Negating Activity use case primarily deals with the ability to redact previously completed activities.
 // See 5.5 Inverse Activities and "Undo" for more information:
 // https://www.w3.org/TR/activitystreams-vocabulary/#inverse
-func (p *P) NegatingActivity(undo *vocab.Undo) (*vocab.Activity, error) {
-	if vocab.IsNil(undo.Object) {
-		return undo, errMissingObject(undo.Type)
+func (p *processor) NegatingActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
+	if vocab.IsNil(act.Object) {
+		return act, errMissingObject(act.Type)
 	}
-	if vocab.IsNil(undo.Actor) {
-		return undo, errMissingActor(undo.Type)
+	if vocab.IsNil(act.Actor) {
+		return act, errMissingActor(act.Type)
 	}
-	if !vocab.UndoType.Match(undo.Type) {
-		return undo, errors.BadRequestf("Activity has wrong type %s, expected %s", undo.Type, vocab.UndoType)
+	if !vocab.UndoType.Match(act.Type) {
+		return act, errors.BadRequestf("Activity has wrong type %s, expected %s", act.Type, vocab.UndoType)
 	}
-	return p.UndoActivity(undo)
+	return p.UndoActivity(ctx, act, receivedIn)
 }
 
 // UndoActivity
@@ -45,12 +47,13 @@ func (p *P) NegatingActivity(undo *vocab.Undo) (*vocab.Activity, error) {
 // The Undo activity is used to undo the side effects of previous activities. See the ActivityStreams documentation
 // on Inverse Activities and "Undo". The scope and restrictions of the Undo activity are the same as for the Undo
 // activity in the context of client to server interactions, but applied to a federated context.
-func (p *P) UndoActivity(undo *vocab.Undo) (*vocab.Activity, error) {
+func (p *processor) UndoActivity(ctx context.Context, undo *vocab.Undo, receivedIn vocab.IRI) (vocab.Item, error) {
 	if len(undo.ID) == 0 {
 		if err := SetIDIfMissing(undo, nil, p.createIDFn); err != nil {
 			return undo, err
 		}
 	}
+
 	_ = vocab.OnObject(undo.Object, func(toUndo *vocab.Object) error {
 		// NOTE(marius): make sure we propagate the Undo activity to the recipients
 		// of the activity it operates on as its Object.
@@ -58,27 +61,33 @@ func (p *P) UndoActivity(undo *vocab.Undo) (*vocab.Activity, error) {
 		_ = toUndo.BCC.Append(undo.BCC...)
 		return nil
 	})
-	return undo, vocab.OnItem(undo.Object, p.undoThisActivity)
+
+	err := vocab.OnItem(undo.Object, func(act vocab.Item) error {
+		_, err := p.undoThisActivity(ctx, act, receivedIn)
+		return err
+	})
+
+	return undo, err
 }
 
-func (p *P) undoThisActivity(act vocab.Item) error {
+func (p *processor) undoThisActivity(ctx context.Context, act vocab.Item, receivedIn vocab.IRI) (vocab.Item, error) {
 	if act.GetID() == "" {
-		return InvalidRemoteActivity("empty IRI")
+		return act, InvalidRemoteActivity("empty IRI")
 	}
-	return vocab.OnActivity(act, func(toUndo *vocab.Activity) error {
+	err := vocab.OnActivity(act, func(toUndo *vocab.Activity) error {
 		var err error
 		switch {
 		case vocab.CreateType.Match(toUndo.Type):
-			_, err = p.UndoCreateActivity(toUndo)
+			_, err = p.UndoCreate(ctx, toUndo, receivedIn)
 		case vocab.DislikeType.Match(toUndo.Type):
 			// TODO(marius): Dislikes should not trigger a removal from Likes/Liked collections
 			fallthrough
 		case vocab.LikeType.Match(toUndo.Type):
-			_, err = p.UndoAppreciationActivity(toUndo)
+			_, err = p.UndoAppreciation(ctx, toUndo, receivedIn)
 		case UndoableRelationshipActivityTypes.Match(toUndo.Type):
-			_, err = p.UndoRelationshipManagementActivity(toUndo)
+			_, err = p.UndoRelationshipManagement(ctx, toUndo, receivedIn)
 		case vocab.AnnounceType.Match(toUndo.Type):
-			_, err = p.UndoAnnounceActivity(toUndo)
+			_, err = p.undoAnnounce(ctx, toUndo, receivedIn)
 		}
 		if err != nil {
 			return err
@@ -103,4 +112,5 @@ func (p *P) undoThisActivity(act vocab.Item) error {
 		}
 		return err
 	})
+	return act, err
 }

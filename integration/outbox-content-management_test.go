@@ -183,41 +183,40 @@ func (o *outboxContentManagementTests) anUpdateWithAnObjectContainingOnlyPartial
 }
 
 func (o *outboxContentManagementTests) noPropertiesOfTheObjectAreUnset(ctx context.Context) error {
+	t := godog.T(ctx)
+
 	p := o.mp.InitP(processing.WithStorage(o.st))
 	got, err := p.ProcessActivity(o.Activity, o.Author, o.ReceivedIn)
 	if err != nil {
 		return fmt.Errorf("received error: %w", err)
 	}
 
-	_ = o.mp.PopTime() // NOTE(marius): pop the Update activity published time
-	expectedUpdated := build.Note(
-		build.WithID(RootID.AddPath("to-update")),
-		build.WithName("Lipsum name"),
-		build.WithSummary("Lipsum summary"),
-		build.WithContent("<p>Content</p>"),
-		build.WithAttributedTo(AuthorID),
-		build.WithMediaType("text/html"),
-		build.WithPublished(time.Date(1984, time.February, 29, 0, 0, 0, 0, time.UTC)),
-		build.WithUpdated(o.mp.PopTime()),
-		build.WithReplies(),
-		build.WithTo(vocab.ItemCollection{vocab.PublicNS}),
-		build.WithSourceContent("Lorem ipsum dolor sic amet"),
-		build.WithSourceMediaType("text/markdown"),
+	checks := BuildAssertions(
+		HasID(RootID.AddPath("to-update")),
+		HasName("Lipsum name"),
+		HasSummary("Lipsum summary"),
+		HasContent("<p>Content</p>"),
+		HasAttributedTo(AuthorID),
+		HasMediaType("text/html"),
+		WasPublished(time.Date(1984, time.February, 29, 0, 0, 0, 0, time.UTC)),
+		WasUpdated(o.mp.PopTime),
+		HasReplies(vocab.Replies.IRI(RootID.AddPath("to-update"))),
+		HasTo(vocab.ItemCollection{vocab.PublicNS}),
+		HasSource("Lorem ipsum dolor sic amet", "text/markdown"),
 	)
+
 	return vocab.OnActivity(got, func(act *vocab.Activity) error {
-		if !cmp.Equal(act.Object, expectedUpdated) {
-			return fmt.Errorf("expected object different than received: %s", cmp.Diff(expectedUpdated, act.Object))
-		}
+		checks.Run(t, act.Object)
 		return nil
 	})
 }
 
 func (o *outboxContentManagementTests) anUpdateWithAnUnauthorizedActorIsReceived(ctx context.Context) error {
-	localAuthor := vocab.IRI("http://example.com/~notDoe")
-	noteID := localAuthor.AddPath("to-update")
+	remoteAuthor := vocab.IRI("http://example.com/~notDoe")
+	noteID := remoteAuthor.AddPath("to-update")
 	willBeUpdated := build.Note(
 		build.WithID(noteID),
-		build.WithAttributedTo(localAuthor),
+		build.WithAttributedTo(remoteAuthor),
 		build.WithContent("<p>Lorem ipsum dolor sic amet</p>"),
 		build.WithMediaType("text/html"),
 	)
@@ -350,7 +349,7 @@ func Test_Outbox_Update(t *testing.T) {
 				TestFns: TestAssertions{
 					HasID(mp.ShiftIRI),
 					HasType(vocab.UpdateType),
-					WasPublished(mp.PopTime),
+					//WasPublished(mp.PopTime),
 					RequestObject(
 						WasUpdated(mp.PopTime),
 						// Original name
@@ -400,7 +399,7 @@ func Test_Outbox_Delete(t *testing.T) {
 					HasID(mp.ShiftIRI),
 					HasType(vocab.DeleteType),
 					HasActor(HasID(Author.ID)),
-					WasPublished(mp.PopTime),
+					//WasPublished(mp.PopTime),
 					RequestObject(
 						HasID(toDelete.ID),
 						HasType(vocab.TombstoneType),

@@ -3,10 +3,12 @@ package processing
 import (
 	"fmt"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/activitypub/build"
+	"github.com/go-ap/errors"
 	"github.com/google/go-cmp/cmp"
 )
 
@@ -291,6 +293,57 @@ func TestP_updateObjectForCreate(t *testing.T) {
 			if !cmp.Equal(tt.args.o.BCC, tt.args.act.BCC, EquateItems) {
 				t.Errorf("updateObjectForCreate(): BCC diff %s", cmp.Diff(tt.args.o.BCC, tt.args.act.BCC, EquateItems))
 			}
+		})
+	}
+}
+
+func Test_emptyIDGenerator(t *testing.T) {
+	type args struct {
+		it          vocab.Item
+		maybeCreate vocab.Item
+	}
+	tests := []struct {
+		name    string
+		args    args
+		want    vocab.ID
+		wantErr error
+	}{
+		{
+			name:    "empty",
+			args:    args{},
+			want:    vocab.NilID,
+			wantErr: errors.Newf("unable to set ID on nil item"),
+		},
+		{
+			name: "nil create",
+			args: args{
+				it:          build.Note(),
+				maybeCreate: nil,
+			},
+			want:    vocab.NilID,
+			wantErr: errors.Newf("unable to generate ID, both the storing collection and the generating activity are nil"),
+		},
+		{
+			name: "with create",
+			args: args{
+				it:          build.Note(),
+				maybeCreate: build.Create(build.WithID("http://example.com/c-1")),
+			},
+			want: "http://example.com/c-1/946684800000",
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				got, err := emptyIDGenerator(tt.args.it, tt.args.maybeCreate)
+				if !cmp.Equal(err, tt.wantErr, EquateWeakErrors) {
+					t.Errorf("emptyIDGenerator() error = %s", cmp.Diff(tt.wantErr, err, EquateWeakErrors))
+					return
+				}
+				if got != tt.want {
+					t.Errorf("emptyIDGenerator() got = %v, want %v", got, tt.want)
+				}
+			})
 		})
 	}
 }

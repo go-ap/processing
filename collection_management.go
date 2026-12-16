@@ -9,10 +9,34 @@ import (
 	"github.com/go-ap/errors"
 )
 
+// CollectionManagementActivity processes matching activities
+//
+// https://www.w3.org/TR/activitystreams-vocabulary/#h-motivations-collections
+//
+// The Collection Management use case primarily deals with activities involving the management of content within collections.
+// Examples of collections include things like folders, albums, friend lists, etc.
+// This includes, for instance, activities such as "Sally added a file to Folder A",
+// "John moved the file from Folder A to Folder B", etc.
+func (p *processor) CollectionManagementActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
+	if vocab.IsNil(act.Object) {
+		return act, InvalidActivityObject("is nil for %T[%s]", act, act.GetType())
+	}
+	switch {
+	case vocab.AddType.Match(act.Type):
+		return p.AddActivity(ctx, act, receivedIn)
+	case vocab.MoveType.Match(act.Type):
+		return p.MoveActivity(ctx, act, receivedIn)
+	case vocab.RemoveType.Match(act.Type):
+		return p.RemoveActivity(ctx, act, receivedIn)
+	default:
+	}
+	return act, errors.BadRequestf("Invalid type %v", act.GetType())
+}
+
 // AddActivity indicates that the actor has added the object to the target.
 // If the target property is not explicitly specified, the target would need to be determined implicitly by context.
 // The origin can be used to identify the context from which the object originated.
-func (p *P) AddActivity(add *vocab.Add, _ vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) AddActivity(ctx context.Context, add *vocab.Add, _ vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(add) {
 		return nil, InvalidRemoteActivity("nil Add activity")
 	}
@@ -44,15 +68,17 @@ func (p *P) AddActivity(add *vocab.Add, _ vocab.IRI) (*vocab.Activity, error) {
 			errs = append(errs, err)
 		}
 	}
+
+	var err error
 	if len(errs) > 0 {
-		return nil, errors.Annotatef(errors.Join(errs...), "unable to add %s to target collection %s", add.Object, add.Target)
+		err = errors.Annotatef(errors.Join(errs...), "unable to add %s to target collection %s", add.Object, add.Target)
 	}
-	return add, nil
+	return add, err
 }
 
 // RemoveActivity indicates that the actor is removing the object from the origin.
 // If specified, the origin indicates the context from which the object is being removed.
-func (p *P) RemoveActivity(remove *vocab.Remove, _ vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) RemoveActivity(ctx context.Context, remove *vocab.Remove, _ vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(remove) {
 		return nil, InvalidRemoteActivity("nil Remove activity")
 	}
@@ -84,15 +110,17 @@ func (p *P) RemoveActivity(remove *vocab.Remove, _ vocab.IRI) (*vocab.Activity, 
 			errs = append(errs, err)
 		}
 	}
+
+	var err error
 	if len(errs) > 0 {
-		return nil, errors.Annotatef(errors.Join(errs...), "unable to remove %s from target collection %s", remove.Object, remove.Target)
+		err = errors.Annotatef(errors.Join(errs...), "unable to remove %s from target collection %s", remove.Object, remove.Target)
 	}
-	return remove, nil
+	return remove, err
 }
 
 // MoveActivity Indicates that the actor has moved object from origin to target.
 // If the origin or target are not specified, either can be determined by context.
-func (p *P) MoveActivity(move *vocab.Activity, _ vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) MoveActivity(ctx context.Context, move *vocab.Activity, _ vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(move) {
 		return nil, InvalidRemoteActivity("nil Move activity")
 	}
@@ -149,7 +177,7 @@ func (p *P) MoveActivity(move *vocab.Activity, _ vocab.IRI) (*vocab.Activity, er
 // ¡This behaviour is not sanctioned by the ActivityPub SWICG, and it's specific to GoActivityPub only!
 //
 // We documented why we want this in https://todo.sr.ht/~mariusor/go-activitypub/366
-func (p *P) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
+func (o *options) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
 	if vocab.IsNil(move) {
 		return nil, InvalidRemoteActivity("Move activity is nil")
 	}
@@ -159,7 +187,7 @@ func (p *P) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
 		return nil, ValidationError("Origin is not valid: is nil")
 	}
 
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	deref := dereferencer{localIRICheckFn: o.localIRICheckFn, c: o.c, s: o.s}
 	ctx := context.TODO()
 
 	object, err := deref.Load(ctx, move.Object)
@@ -177,7 +205,7 @@ func (p *P) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) {
 		return nil, errors.Newf("Unable to copy Target to Object for special Move activity")
 	}
 
-	if _, err = p.s.Save(object); err != nil {
+	if _, err = o.s.Save(object); err != nil {
 		return nil, err
 	}
 

@@ -14,6 +14,7 @@ import (
 	"github.com/go-ap/activitypub/build"
 	"github.com/go-ap/errors"
 	"github.com/go-ap/filters"
+	conformance "github.com/go-ap/storage-conformance-suite"
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 )
@@ -201,7 +202,12 @@ func HasError(wantErr error) ErrorAssertFn {
 	}
 }
 
+var emptyAssertFn = func(t TestingT, item vocab.Item) {}
+
 func HasID(maybeIRI any) ItemAssertFn {
+	if maybeIRI == nil {
+		return emptyAssertFn
+	}
 	return func(t TestingT, it vocab.Item) {
 		want := iriArg(maybeIRI)
 		var got vocab.ID
@@ -251,6 +257,8 @@ func HasOutbox(want vocab.IRI) ItemAssertFn {
 
 func iriArg(maybeIRI any) vocab.IRI {
 	switch ii := maybeIRI.(type) {
+	case string:
+		return vocab.IRI(ii)
 	case vocab.IRI:
 		return ii
 	case vocab.Item:
@@ -723,6 +731,18 @@ func HasActor(maybeItems ...any) ItemAssertFn {
 	}
 }
 
+func HasObject(maybeItems ...any) ItemAssertFn {
+	return func(t TestingT, it vocab.Item) {
+		err := vocab.OnActivity(it, func(act *vocab.Activity) error {
+			BuildAssertions(maybeItems...).Run(t, act.Object)
+			return nil
+		})
+		if err != nil {
+			t.Errorf("Invalid Activity: %+v", err)
+		}
+	}
+}
+
 func BuildAssertions(maybeItems ...any) ItemAssertFns {
 	items := make([]ItemAssertFn, 0, len(maybeItems))
 	for _, maybeItem := range maybeItems {
@@ -758,7 +778,7 @@ func equalFlattened(w vocab.Item) ItemAssertFn {
 	return func(t TestingT, it vocab.Item) {
 		want := toNormalizedItemCol(w)
 		got := toNormalizedItemCol(it)
-		if !cmp.Equal(got, want) {
+		if !cmp.Equal(got, want, conformance.EquateItemCollections) {
 			t.Errorf("Received %s", cmp.Diff(want, got))
 		}
 	}

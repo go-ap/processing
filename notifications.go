@@ -1,6 +1,8 @@
 package processing
 
 import (
+	"context"
+
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
@@ -14,11 +16,11 @@ import (
 //
 // Upon receipt of an Announce activity in an inbox, a server SHOULD increment the object's count of shares
 // by adding the received activity to the shares collection if this collection is present.
-// Note: The Announce activity is effectively what is known as "sharing", "reposting", or "boosting" in other social
+// Note: The `Announce` activity is effectively what is known as "sharing", "reposting", or "boosting" in other social
 // networks.
 //
 // https://www.w3.org/TR/activitypub/#announce-activity-inbox
-func (p P) NotificationActivity(act *vocab.Activity, _ vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) NotificationActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, InvalidActivityObject("is nil for %T[%s]", act, act.GetType())
 	}
@@ -66,12 +68,12 @@ func (p P) NotificationActivity(act *vocab.Activity, _ vocab.IRI) (*vocab.Activi
 		return errors.Join(errs...)
 	}
 
-	// NOTE(marius): we're only saving to the Liked and Likes collections for Likes in order to conform to the spec.
+	// NOTE(marius): we're only saving to the Liked and Likes collections for Like activities in order to conform to the spec.
 	_ = saveToCollections(objects)
 	return act, nil
 }
 
-func (p *P) UndoAnnounceActivity(announce *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) undoAnnounce(ctx context.Context, announce *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if announce == nil {
 		return announce, InvalidRemoteActivity("nil Announce activity")
 	}

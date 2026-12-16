@@ -1,14 +1,11 @@
 package processing
 
 import (
+	"context"
+
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
-	"github.com/go-ap/errors"
 )
-
-type S2SProcessor interface {
-	ProcessServerActivity(activity vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error)
-}
 
 // ProcessServerActivity processes an Activity received in a server to server request
 //
@@ -48,63 +45,17 @@ type S2SProcessor interface {
 // HTTP caching mechanisms [RFC7234] SHOULD be respected when appropriate, both when receiving responses from other
 // servers and when sending responses to other servers.
 func (p P) ProcessServerActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error) {
-	if vocab.IsNil(it) {
-		return nil, errors.Newf("Unable to process nil Activity")
-	}
-
-	var err error
-	if vocab.IntransitiveActivityTypes.Match(it.GetType()) {
-		err = vocab.OnIntransitiveActivity(it, p.dereferenceIntransitiveActivityProperties(receivedIn))
-	} else {
-		err = vocab.OnActivity(it, p.dereferenceActivityProperties(receivedIn))
-	}
-	if err != nil {
-		return it, err
-	}
-
-	// NOTE(marius): the separation between transitive and intransitive activities overlaps the separation we're
-	//  using in the processingClientActivity function between the ActivityStreams motivations separation.
-	//  This means that 'it' should probably be treated as a vocab.Item until the last possible moment.
-	if vocab.IntransitiveActivityTypes.Match(it.GetType()) {
-		err = vocab.OnIntransitiveActivity(it, func(act *vocab.IntransitiveActivity) error {
-			if err = p.saveRemoteIntransitiveActivityProperties(act); err != nil {
-				p.l.WithContext(lw.Ctx{"err": err}).Warnf("unable to save remote intransitive activity and its properties")
-			}
-			it, err = p.processServerIntransitiveActivity(act, receivedIn)
-			return err
-		})
-	} else {
-		err = vocab.OnActivity(it, func(act *vocab.Activity) error {
-			if err = p.saveRemoteActivityProperties(act); err != nil {
-				p.l.WithContext(lw.Ctx{"err": err}).Warnf("unable to save remote activity and its properties")
-			}
-			it, err = p.processServerActivity(act, receivedIn)
-			return err
-		})
-	}
-	if err != nil {
-		return it, err
-	}
-
-	firstDelivery := true
-	if existing, _ := p.s.Load(it.GetLink()); !vocab.IsNil(existing) {
-		firstDelivery = false
-	}
-
-	// NOTE(marius): on remote activities, it's safer to save the whole object
-	if it, err = p.s.Save(it); err != nil {
-		return it, err
-	}
-
-	return it, p.ProcessServerInboxDelivery(it, receivedIn, firstDelivery)
+	pp := processor{options: p.options}
+	ctx := context.TODO()
+	return pp.ProcessActivity(ctx, it, author, receivedIn)
 }
 
-// ProcessServerInboxDelivery processes an incoming activity received in an actor's Inbox collection.
+// ProcessInboxDelivery processes an incoming activity received in an actor's Inbox collection.
 // It propagates the activity to all local actors, and if among them there are collections, they get
 // dereferenced and their members local *and* remote get forwarded a copy of the activity.
-func (p P) ProcessServerInboxDelivery(it vocab.Item, receivedIn vocab.IRI, firstDelivery bool) error {
-	recipients := p.BuildInboxRecipientsList(it, receivedIn)
-	fromLocalCollections := p.BuildLocalCollectionsRecipients(it, receivedIn)
+func (p *processor) ProcessInboxDelivery(act vocab.Item, receivedIn vocab.IRI, firstDelivery bool) error {
+	recipients := p.BuildInboxRecipientsList(act, receivedIn)
+	fromLocalCollections := p.BuildLocalCollectionsRecipients(act, receivedIn)
 
 	toForward := make(vocab.ItemCollection, 0, len(recipients))
 	toSave := make(vocab.ItemCollection, 0, len(recipients))
@@ -116,23 +67,14 @@ func (p P) ProcessServerInboxDelivery(it vocab.Item, receivedIn vocab.IRI, first
 		}
 	}
 
-	sync := func() {
-		if err := p.AddToLocalCollections(it, toSave...); err != nil {
-			p.l.WithContext(lw.Ctx{"err": err}).Warnf("errors when disseminating to local actors")
-		}
-
-		if firstDelivery {
-			if err := p.ForwardFromInbox(it, toForward...); err != nil {
-				p.l.WithContext(lw.Ctx{"err": err}).Warnf("errors when forwarding to remote actors")
-			}
-		}
+	if err := p.AddToLocalCollections(act, toSave...); err != nil {
+		p.l.WithContext(lw.Ctx{"err": err}).Warnf("errors when disseminating to local actors")
 	}
 
-	if p.async {
-		// TODO(marius): Find another mechanism for running this asynchronously.
-		go sync()
-	} else {
-		sync()
+	if firstDelivery {
+		if err := p.ForwardFromInbox(act, toForward...); err != nil {
+			p.l.WithContext(lw.Ctx{"err": err}).Warnf("errors when forwarding to remote actors")
+		}
 	}
 	return nil
 }
@@ -161,34 +103,34 @@ func (p P) ProcessServerInboxDelivery(it vocab.Item, receivedIn vocab.IRI, first
 // ProcessServerInboxDelivery where we fetch the recipients corresponding to local collections
 // * The values of inReplyTo, object, target and/or tag are objects owned by the server: this is verified in ObjectShouldBeInboxForwarded
 // * The server SHOULD recurse through these values to look for linked objects owned by the server, and SHOULD set a
-// maximum limit for recursion (ie. the point at which the thread is so deep the recipients followers may not mind if
+// maximum limit for recursion (i.e. the point at which the thread is so deep the recipients followers may not mind if
 // they are no longer getting updates that don't directly involve the recipient). The server MUST only target the values
 // of to, cc, and/or audience on the original object being forwarded, and not pick up any new addressees whilst
 // recursing through the linked objects (in case these addressees were purposefully amended by or via the client).
 //
 // The server MAY filter its delivery targets according to implementation-specific rules (for example, spam filtering).
-func (p P) ForwardFromInbox(it vocab.Item, remoteRecipients ...vocab.Item) error {
+func (o *options) ForwardFromInbox(it vocab.Item, remoteRecipients ...vocab.Item) error {
 	if len(remoteRecipients) == 0 {
 		return nil
 	}
 
-	if !p.ObjectShouldBeInboxForwarded(it, 3) {
+	if !o.ObjectShouldBeInboxForwarded(it, 3) {
 		return nil
 	}
-	return p.disseminateToRemoteCollections(it, vocab.ItemCollection(remoteRecipients).IRIs()...)
+	return o.disseminateToRemoteCollections(it, vocab.ItemCollection(remoteRecipients).IRIs()...)
 }
 
 // ObjectShouldBeInboxForwarded checks if the last remaining rules for forwarding from an inbox are fulfilled.
 //
 // * The values of inReplyTo, object, target and/or tag are objects owned by the server.
 // * The server SHOULD recurse through these values to look for linked objects owned by the server, and SHOULD set a
-// maximum limit for recursion (ie. the point at which the thread is so deep the recipients followers may not mind if
+// maximum limit for recursion (i.e. the point at which the thread is so deep the recipients followers may not mind if
 // they are no longer getting updates that don't directly involve the recipient). The server MUST only target the values
 // of to, cc, and/or audience on the original object being forwarded, and not pick up any new addressees whilst
 // recursing through the linked objects (in case these addressees were purposefully amended by or via the client).
 //
 // The server MAY filter its delivery targets according to implementation-specific rules (for example, spam filtering).
-func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
+func (o *options) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 	if vocab.IsNil(it) {
 		return false
 	}
@@ -201,11 +143,11 @@ func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 	typ := it.GetType()
 	switch {
 	case vocab.IsIRI(it):
-		return p.IsLocal(it)
+		return o.IsLocal(it)
 	case vocab.IsIRIs(it):
 		_ = vocab.OnIRIs(it, func(is *vocab.IRIs) error {
 			for _, iri := range *is {
-				if shouldForward = p.IsLocalIRI(iri); shouldForward {
+				if shouldForward = o.IsLocalIRI(iri); shouldForward {
 					break
 				}
 			}
@@ -214,7 +156,7 @@ func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 	case vocab.IsItemCollection(it):
 		_ = vocab.OnCollectionIntf(it, func(col vocab.CollectionInterface) error {
 			for _, ob := range col.Collection() {
-				if shouldForward = p.ObjectShouldBeInboxForwarded(ob, maxDepth-1); shouldForward {
+				if shouldForward = o.ObjectShouldBeInboxForwarded(ob, maxDepth-1); shouldForward {
 					break
 				}
 			}
@@ -222,23 +164,23 @@ func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 		})
 	case vocab.IntransitiveActivityTypes.Match(typ), vocab.QuestionType.Match(typ):
 		_ = vocab.OnIntransitiveActivity(it, func(act *vocab.IntransitiveActivity) error {
-			if shouldForward = p.IsLocal(act); shouldForward {
+			if shouldForward = o.IsLocal(act); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(act.Target, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(act.Target, maxDepth-1); shouldForward {
 				return nil
 			}
 			return nil
 		})
 	case vocab.ActivityTypes.Match(typ):
 		_ = vocab.OnActivity(it, func(act *vocab.Activity) error {
-			if shouldForward = p.IsLocal(act); shouldForward {
+			if shouldForward = o.IsLocal(act); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(act.Object, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(act.Object, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(act.Target, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(act.Target, maxDepth-1); shouldForward {
 				return nil
 			}
 			return nil
@@ -247,25 +189,25 @@ func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 	}
 	if !shouldForward {
 		_ = vocab.OnObject(it, func(ob *vocab.Object) error {
-			if shouldForward = p.IsLocal(ob); shouldForward {
+			if shouldForward = o.IsLocal(ob); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.InReplyTo, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.InReplyTo, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.Tag, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.Tag, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.To, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.To, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.CC, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.CC, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.Bto, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.Bto, maxDepth-1); shouldForward {
 				return nil
 			}
-			if shouldForward = p.ObjectShouldBeInboxForwarded(ob.BCC, maxDepth-1); shouldForward {
+			if shouldForward = o.ObjectShouldBeInboxForwarded(ob.BCC, maxDepth-1); shouldForward {
 				return nil
 			}
 			return nil
@@ -275,85 +217,9 @@ func (p P) ObjectShouldBeInboxForwarded(it vocab.Item, maxDepth int) bool {
 	return shouldForward
 }
 
-func (p P) localSaveIfMissing(it vocab.Item) error {
-	_, err := p.s.Load(it.GetLink())
-	if err == nil {
-		return nil
-	}
-	if !errors.IsNotFound(err) {
-		return err
-	}
-	_, err = p.s.Save(it)
-	return err
-}
-
-func (p P) saveRemoteIntransitiveActivityProperties(act *vocab.IntransitiveActivity) error {
-	saveOnMissingRemote := func(it vocab.Item) error {
-		if vocab.IsNil(it) || p.IsLocalIRI(it.GetLink()) {
-			return nil
-		}
-		return p.localSaveIfMissing(it)
-	}
-
-	errs := make([]error, 0, 4)
-	if err := saveOnMissingRemote(act.Actor); err != nil {
-		errs = append(errs, err)
-	}
-	if err := saveOnMissingRemote(act.Target); err != nil {
-		errs = append(errs, err)
-	}
-	if err := saveOnMissingRemote(act.Origin); err != nil {
-		errs = append(errs, err)
-	}
-	if err := saveOnMissingRemote(act.Instrument); err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
-}
-
-func (p P) saveRemoteActivityProperties(act *vocab.Activity) error {
-	errs := make([]error, 0, 2)
-	if !vocab.IsNil(act.Object) && !p.IsLocalIRI(act.Object.GetLink()) {
-		if err := p.localSaveIfMissing(act.Object); err != nil {
-			errs = append(errs, err)
-		}
-	}
-	err := vocab.OnIntransitiveActivity(act, func(act *vocab.IntransitiveActivity) error {
-		return p.saveRemoteIntransitiveActivityProperties(act)
-	})
-	if err != nil {
-		errs = append(errs, err)
-	}
-	return errors.Join(errs...)
-}
-
-func (p *P) processServerIntransitiveActivity(it vocab.Item, receivedIn vocab.IRI) (vocab.Item, error) {
-	return it, errors.NotImplementedf("processing intransitive activities is not yet finished")
-}
-
-func (p *P) processServerActivity(act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
-	var err error
-	typ := act.GetType()
-	switch {
-	case vocab.CreateType.Match(typ):
-		act, err = CreateActivityFromServer(p, act)
-	case vocab.DeleteType.Match(typ):
-		act, err = p.DeleteActivity(act)
-	case vocab.ReactionsActivityTypes.Match(typ):
-		act, err = p.ReactionsActivity(act, receivedIn)
-	case vocab.NotificationActivityTypes.Match(typ):
-		act, err = p.NotificationActivity(act, receivedIn)
-	case vocab.CollectionManagementActivityTypes.Match(typ):
-		act, err = p.CollectionManagementActivity(act, receivedIn)
-	case vocab.RelationshipManagementActivityTypes.Match(typ):
-		act, err = p.RelationshipManagementActivity(act, receivedIn)
-	}
-	return act, err
-}
-
 // BuildInboxRecipientsList builds the recipients list of the received 'it' Activity is addressed to:
 //   - the *local* recipients' Inboxes
-func (p *P) BuildInboxRecipientsList(it vocab.Item, receivedIn vocab.IRI) vocab.ItemCollection {
+func (o *options) BuildInboxRecipientsList(it vocab.Item, receivedIn vocab.IRI) vocab.ItemCollection {
 	act, err := vocab.ToActivity(it)
 	if err != nil {
 		return nil
@@ -362,18 +228,18 @@ func (p *P) BuildInboxRecipientsList(it vocab.Item, receivedIn vocab.IRI) vocab.
 		return nil
 	}
 
-	loader := p.s
+	loader := o.s
 
 	allRecipients := make(vocab.ItemCollection, 0)
 	for _, rec := range act.Recipients() {
 		recIRI := rec.GetLink()
-		if !p.IsLocalIRI(recIRI) {
+		if !o.IsLocalIRI(recIRI) {
 			continue
 		}
 
-		if recipientHasBlocked := p.actorHasBlockedFn(recIRI); recipientHasBlocked(act.Actor) {
+		if recipientHasBlocked := o.actorHasBlockedFn(recIRI); recipientHasBlocked(act.Actor) {
 			// NOTE(marius): if the recipient has blocked the actor, we skip
-			p.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": recIRI}).Debugf("Skipping recipient that blocked actor")
+			o.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": recIRI}).Debugf("Skipping recipient that blocked actor")
 			continue
 		}
 
@@ -395,8 +261,8 @@ func (p *P) BuildInboxRecipientsList(it vocab.Item, receivedIn vocab.IRI) vocab.
 	return vocab.ItemCollectionDeduplication(&allRecipients)
 }
 
-func (p *P) loadSharedInboxRecipients(sharedInbox vocab.IRI) vocab.ItemCollection {
-	if len(p.baseIRI) == 0 {
+func (o *options) loadSharedInboxRecipients(sharedInbox vocab.IRI) vocab.ItemCollection {
+	if len(o.baseIRI) == 0 {
 		return nil
 	}
 
@@ -423,7 +289,7 @@ func (p *P) loadSharedInboxRecipients(sharedInbox vocab.IRI) vocab.ItemCollectio
 	}
 
 	actors := make(vocab.ItemCollection, 0)
-	for _, us := range validateLocalIRI(p.s, p.baseIRI...) {
+	for _, us := range validateAsLocalIRI(o.s, o.baseIRI...) {
 		if !sharedInbox.Contains(us, true) {
 			continue
 		}
@@ -431,9 +297,9 @@ func (p *P) loadSharedInboxRecipients(sharedInbox vocab.IRI) vocab.ItemCollectio
 		//  It also doesn't iterate through the whole collection but only through the first page of results
 		iri := vocab.CollectionPath("actors").Of(us).GetLink()
 		for {
-			col, err := p.s.Load(iri)
+			col, err := o.s.Load(iri)
 			if err != nil {
-				p.l.Tracef("unable to load actors for sharedInbox check: %v", err)
+				o.l.Tracef("unable to load actors for sharedInbox check: %v", err)
 				break
 			}
 			_ = vocab.OnCollectionIntf(col, func(col vocab.CollectionInterface) error {
@@ -460,7 +326,7 @@ func (p *P) loadSharedInboxRecipients(sharedInbox vocab.IRI) vocab.ItemCollectio
 
 // BuildLocalCollectionsRecipients builds the recipients list of the received 'it' Activity is addressed to:
 //   - any *local* collections
-func (p *P) BuildLocalCollectionsRecipients(it vocab.Item, receivedIn vocab.IRI) vocab.ItemCollection {
+func (o *options) BuildLocalCollectionsRecipients(it vocab.Item, receivedIn vocab.IRI) vocab.ItemCollection {
 	act, err := vocab.ToActivity(it)
 	if err != nil {
 		return nil
@@ -469,22 +335,22 @@ func (p *P) BuildLocalCollectionsRecipients(it vocab.Item, receivedIn vocab.IRI)
 		return nil
 	}
 
-	loader := p.s
+	loader := o.s
 
 	maybeActor, _ := vocab.Split(receivedIn)
-	actorHasBlocked := p.actorHasBlockedFn(maybeActor)
+	actorHasBlocked := o.actorHasBlockedFn(maybeActor)
 
 	allRecipients := make(vocab.ItemCollection, 0)
 	for _, rec := range act.Recipients() {
 		recIRI := rec.GetLink()
 
-		if !p.IsLocalIRI(recIRI) {
+		if !o.IsLocalIRI(recIRI) {
 			continue
 		}
 
 		if actorHasBlocked(recIRI) {
 			// NOTE(marius): if the actor has blocked the recipient, we skip
-			p.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": recIRI}).Tracef("Skipping blocked recipient")
+			o.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": recIRI}).Tracef("Skipping blocked recipient")
 			return nil
 		}
 
@@ -506,14 +372,14 @@ func (p *P) BuildLocalCollectionsRecipients(it vocab.Item, receivedIn vocab.IRI)
 			if !vocab.ActorTypes.Match(rec.GetType()) {
 				return nil
 			}
-			if p.IsLocalIRI(rec.GetLink()) {
+			if o.IsLocalIRI(rec.GetLink()) {
 				return nil
 			}
 
-			recipientHasBlocked := p.actorHasBlockedFn(rec.GetLink())
+			recipientHasBlocked := o.actorHasBlockedFn(rec.GetLink())
 			if recipientHasBlocked(act.Actor) {
 				// NOTE(marius): if the actor has blocked the recipient, we skip
-				p.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": rec.GetLink()}).Tracef("Skipping blocked recipient")
+				o.l.WithContext(lw.Ctx{"actor": act.Actor.GetID(), "rec": rec.GetLink()}).Tracef("Skipping blocked recipient")
 				return nil
 			}
 

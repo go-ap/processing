@@ -8,6 +8,7 @@ import (
 	"git.sr.ht/~mariusor/lw"
 	vocab "github.com/go-ap/activitypub"
 	"github.com/go-ap/errors"
+	"github.com/go-ap/filters"
 )
 
 type ActivityPubClient interface {
@@ -131,21 +132,21 @@ type OptionFn func(s *options)
 
 // WithSynchronousProcessing configures the processor to not execute any of the potential asynchronous processing steps
 // in an asynchronous manner.
-func WithSynchronousProcessing(p *options) {
-	p.async = false
+func WithSynchronousProcessing(o *options) {
+	o.async = false
 }
 
 // WithoutInboundCollectionValidation configures the processor to skip checking that the collection in which the
 // activity that's being processed has been received, actually exists.
-func WithoutInboundCollectionValidation(p *options) {
-	p.skipValidationOnInboundCollections = true
+func WithoutInboundCollectionValidation(o *options) {
+	o.skipValidationOnInboundCollections = true
 }
 
 // AllowClientActivityIDs configures the processor to not clear the IDs of processed client activities.
 // This behaviour is not compliant with the ActivityPub specification, so use with care.
 // The common use would be importing previously exported activities without disseminating to remote instances.
-func AllowClientActivityIDs(p *options) {
-	p.allowClientActivityID = true
+func AllowClientActivityIDs(o *options) {
+	o.allowClientActivityID = true
 }
 
 // WithDisseminationRetryCount specifies the number of retries for failed remote activity dissemination.
@@ -153,16 +154,16 @@ func AllowClientActivityIDs(p *options) {
 // and 5 otherwise.
 // If a negative value is passed as the retry count, we don't try to execute the dissemination at all.
 func WithDisseminationRetryCount(r int) OptionFn {
-	return func(p *options) {
-		p.retries = r
+	return func(o *options) {
+		o.retries = r
 	}
 }
 
 // WithIDGenerator specifies the function that generates IDs for Activities and Objects handled in an Outbox.
 func WithIDGenerator(genFn IDGenerator) OptionFn {
-	return func(p *options) {
+	return func(o *options) {
 		if genFn != nil {
-			p.createIDFn = genFn
+			o.createIDFn = genFn
 		}
 	}
 }
@@ -170,17 +171,17 @@ func WithIDGenerator(genFn IDGenerator) OptionFn {
 // WithActorKeyGenerator specifies the function that generates a Private and Public key pair for an Actor
 // that was created as a side effect of a Create Activity in an Outbox.
 func WithActorKeyGenerator(genFn vocab.WithActorFn) OptionFn {
-	return func(p *options) {
+	return func(o *options) {
 		if genFn != nil {
-			p.actorKeyGenFn = genFn
+			o.actorKeyGenFn = genFn
 		}
 	}
 }
 
 // WithLogger sets a logger for the processor.
 func WithLogger(l lw.Logger) OptionFn {
-	return func(p *options) {
-		p.l = l
+	return func(o *options) {
+		o.l = l
 	}
 }
 
@@ -190,30 +191,37 @@ func WithLogger(l lw.Logger) OptionFn {
 // In order to be able to perform the later it needs to be configured with a valid HTTP-Signatures authorization
 // mechanism.
 func WithClient(c ActivityPubClient) OptionFn {
-	return func(p *options) {
-		p.c = c
+	return func(o *options) {
+		o.c = c
 	}
 }
 
 // WithStorage sets the local storage for the processor.
 func WithStorage(s Store) OptionFn {
-	return func(p *options) {
-		p.s = s
+	return func(o *options) {
+		o.s = s
 	}
 }
 
 // WithIRI configures the IRI list that the processor considers as being local.
 func WithIRI(i ...vocab.IRI) OptionFn {
-	return func(p *options) {
-		p.baseIRI = i
+	return func(o *options) {
+		o.baseIRI = i
+	}
+}
+
+// WithAuthority configures the list of server Authority IRIs that we use for processing Activities.
+func WithAuthority(i ...vocab.IRI) OptionFn {
+	return func(o *options) {
+		o.baseIRI = i
 	}
 }
 
 // WithLocalIRIChecker configures an external function that is used to determine if an IRI is local.
 func WithLocalIRIChecker(isLocalFn IRIValidator) OptionFn {
-	return func(p *options) {
+	return func(o *options) {
 		if isLocalFn != nil {
-			p.localIRICheckFn = isLocalFn
+			o.localIRICheckFn = isLocalFn
 		}
 	}
 }
@@ -221,9 +229,9 @@ func WithLocalIRIChecker(isLocalFn IRIValidator) OptionFn {
 // WithTimeFn configures an external function to generate the Published, Updated, Deleted times for
 // Activities and Objects created as side effects of Content Management Outbox operations.
 func WithTimeFn(timeNowFn TimeNow) OptionFn {
-	return func(p *options) {
+	return func(o *options) {
 		if timeNowFn != nil {
-			p.timeNowFn = timeNowFn
+			o.timeNowFn = timeNowFn
 		}
 	}
 }
@@ -231,9 +239,9 @@ func WithTimeFn(timeNowFn TimeNow) OptionFn {
 // WithAuthorizationCheckFn configures an external function that is used to check if an actor is
 // permitted to operate on an object.
 func WithAuthorizationCheckFn(fn ActorObjectAuthChecker) OptionFn {
-	return func(p *options) {
+	return func(o *options) {
 		if fn != nil {
-			p.objectAuthCheckFn = fn
+			o.objectAuthCheckFn = fn
 		}
 	}
 }
@@ -244,13 +252,13 @@ func WithIRITyper(t IRITyper) OptionFn {
 	}
 }
 
-func validateLocalIRI(s Store, iris ...vocab.IRI) vocab.IRIs {
+func validateAsLocalIRI(s Store, iris ...vocab.IRI) vocab.IRIs {
 	if s == nil {
 		return iris
 	}
 	validIRIs := make(vocab.IRIs, 0, len(iris))
 	for _, iri := range iris {
-		it, err := s.Load(iri)
+		it, err := s.Load(iri, filters.WithMaxCount(1))
 		if err == nil && !vocab.IsNil(it) {
 			_ = validIRIs.Append(iri)
 		}
@@ -260,12 +268,14 @@ func validateLocalIRI(s Store, iris ...vocab.IRI) vocab.IRIs {
 
 // ProcessActivity processes the "it" Activity received in the "receivedIn" collection.
 // The "author" parameter is the Actor that has been determined to be the Activity's author.
-func (p P) ProcessActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error) {
-	if vocab.IsNil(it) {
-		return nil, InvalidRemoteActivity("received nil")
+func (p *P) ProcessActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.IRI) (vocab.Item, error) {
+	if err := validateOptions(&p.options); err != nil {
+		return nil, err
 	}
+
 	p.l = p.l.WithContext(lw.Ctx{"in": receivedIn, "type": it.GetType(), "author": author.ID})
 	p.l.Debugf("Started")
+
 	defer func(start time.Time) {
 		p.l.WithContext(lw.Ctx{"duration": time.Since(start)}).Debugf("Ended")
 	}(time.Now().Round(0))
@@ -273,18 +283,13 @@ func (p P) ProcessActivity(it vocab.Item, author vocab.Actor, receivedIn vocab.I
 	if err := p.ValidateActivity(it, author, receivedIn); err != nil {
 		return it, err
 	}
+	ctx := context.TODO()
 
-	switch {
-	case IsOutbox(receivedIn):
-		return p.ProcessClientActivity(it, author, receivedIn)
-	case IsInbox(receivedIn):
-		return p.ProcessServerActivity(it, author, receivedIn)
-	default:
-		return nil, errors.MethodNotAllowedf("unable to process activities at current IRI: %s", receivedIn)
-	}
+	pr := processor{options: p.options}
+	return pr.ProcessActivity(ctx, it, author, receivedIn)
 }
 
-func (p *P) createNewTags(tags vocab.Item, parent vocab.Item) error {
+func (o *options) createNewTags(tags vocab.Item, parent vocab.Item) error {
 	if vocab.IsNil(tags) {
 		return nil
 	}
@@ -299,8 +304,8 @@ func (p *P) createNewTags(tags vocab.Item, parent vocab.Item) error {
 		if id := tag.GetID(); len(id) > 0 {
 			return nil
 		}
-		if err := SetIDIfMissing(tag, parent, p.createIDFn); err == nil {
-			_, _ = p.s.Save(tag)
+		if err := SetIDIfMissing(tag, parent, o.createIDFn); err == nil {
+			_, _ = o.s.Save(tag)
 		}
 		return nil
 	})
@@ -321,18 +326,18 @@ func loadBlockedForActor(loader ReadStore, rec vocab.Item) vocab.ItemCollection 
 	return blocked
 }
 
-func (p *P) actorHasBlockedFn(rec vocab.Item) func(act vocab.Item) bool {
-	blocked := loadBlockedForActor(p.s, rec)
-	if blocked == nil {
+func (o *options) actorHasBlockedFn(blocker vocab.Item) func(vocab.Item) bool {
+	blockedActors := loadBlockedForActor(o.s, blocker)
+	if blockedActors == nil {
 		return func(_ vocab.Item) bool {
 			return false
 		}
 	}
 
-	return func(act vocab.Item) bool {
+	return func(blocked vocab.Item) bool {
 		result := false
-		_ = vocab.OnItem(act, func(item vocab.Item) error {
-			if result = blocked.IRIs().Contains(item.GetID()); result {
+		_ = vocab.OnItem(blocked, func(item vocab.Item) error {
+			if result = blockedActors.IRIs().Contains(item.GetID()); result {
 				return errors.Newf("skip")
 			}
 			return nil
@@ -346,7 +351,7 @@ type KeyLoader interface {
 }
 
 // BuildReplyToCollections builds the list of objects that it is inReplyTo
-func (p *P) BuildReplyToCollections(it vocab.Item) vocab.ItemCollection {
+func (o *options) BuildReplyToCollections(it vocab.Item) vocab.ItemCollection {
 	ob, err := vocab.ToObject(it)
 	if err != nil {
 		return nil
@@ -357,36 +362,12 @@ func (p *P) BuildReplyToCollections(it vocab.Item) vocab.ItemCollection {
 
 	collections := make(vocab.ItemCollection, 0)
 	_ = vocab.OnItem(ob.InReplyTo, func(replyTo vocab.Item) error {
-		if !p.IsLocal(replyTo) {
+		if !o.IsLocal(replyTo) {
 			return nil
 		}
 		return collections.Append(vocab.Replies.IRI(replyTo.GetLink()))
 	})
 	return collections
-}
-
-// CollectionManagementActivity processes matching activities
-//
-// https://www.w3.org/TR/activitystreams-vocabulary/#h-motivations-collections
-//
-// The Collection Management use case primarily deals with activities involving the management of content within collections.
-// Examples of collections include things like folders, albums, friend lists, etc.
-// This includes, for instance, activities such as "Sally added a file to Folder A",
-// "John moved the file from Folder A to Folder B", etc.
-func (p *P) CollectionManagementActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
-	if vocab.IsNil(act.Object) {
-		return act, InvalidActivityObject("is nil for %T[%s]", act, act.GetType())
-	}
-	switch {
-	case vocab.AddType.Match(act.Type):
-		return p.AddActivity(act, receivedIn)
-	case vocab.MoveType.Match(act.Type):
-		return p.MoveActivity(act, receivedIn)
-	case vocab.RemoveType.Match(act.Type):
-		return p.RemoveActivity(act, receivedIn)
-	default:
-	}
-	return act, errors.BadRequestf("Invalid type %v", act.GetType())
 }
 
 // EventRSVPActivity processes matching activities

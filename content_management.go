@@ -135,7 +135,7 @@ func SetIDIfMissing(it vocab.Item, parentActivity vocab.Item, createIDFn IDGener
 	})
 }
 
-// ContentManagementActivityFromClient processes matching activities.
+// ContentManagementActivity processes matching activities.
 //
 // https://www.w3.org/TR/activitystreams-vocabulary/#h-motivations-crud
 //
@@ -143,15 +143,16 @@ func SetIDIfMissing(it vocab.Item, parentActivity vocab.Item, createIDFn IDGener
 // modification or deletion of content.
 // This includes, for instance, activities such as "John created a new note",
 // "Sally updated an article", and "Joe deleted the photo".
-func ContentManagementActivityFromClient(p *P, act *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) ContentManagementActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	var err error
+	var it vocab.Item
 	switch {
 	case vocab.CreateType.Match(act.Type):
-		act, err = p.CreateActivityFromClient(act)
+		it, err = p.CreateActivity(ctx, act, receivedIn)
 	case vocab.UpdateType.Match(act.Type):
-		act, err = p.UpdateActivity(act)
+		it, err = p.UpdateActivity(ctx, act, receivedIn)
 	case vocab.DeleteType.Match(act.Type):
-		act, err = p.DeleteActivity(act)
+		it, err = p.DeleteActivity(ctx, act, receivedIn)
 	}
 	if err != nil {
 		return act, err
@@ -173,7 +174,7 @@ func ContentManagementActivityFromClient(p *P, act *vocab.Activity) (*vocab.Acti
 		_ = vocab.OnItem(act.Object, cleanupMediaObjectFromItem)
 	}
 
-	return act, err
+	return it, err
 }
 
 func contentHasBinaryData(nlv vocab.NaturalLanguageValues) bool {
@@ -240,7 +241,7 @@ func cleanupMediaObjectFromItem(it vocab.Item) error {
 
 // validateCreateObjectIsNew checks if "ob" already exists in storage
 // It is used to verify than when receiving a Create activity, we don't override by mistake existing objects.
-func validateCreateObjectIsNew(p *P, ob vocab.Item) error {
+func validateCreateObjectIsNew(p *options, ob vocab.Item) error {
 	if vocab.IsNil(ob) {
 		return errors.BadRequestf("the passed object is nil")
 	}
@@ -277,7 +278,7 @@ func validateCreateObjectIsNew(p *P, ob vocab.Item) error {
 	return nil
 }
 
-// CreateActivityFromClient
+// CreateActivity
 //
 // https://www.w3.org/TR/activitypub/#create-activity-outbox
 //
@@ -295,8 +296,8 @@ func validateCreateObjectIsNew(p *P, ob vocab.Item) error {
 // Receiving a Create activity in an inbox has surprisingly few side effects; the activity should appear in the actor's
 // inbox, and it is likely that the server will want to locally store a representation of this activity and its
 // accompanying object. However, this mostly happens in general with processing activities delivered to an inbox anyway.
-func (p *P) CreateActivityFromClient(act *vocab.Activity) (*vocab.Activity, error) {
-	err := validateCreateObjectIsNew(p, act.Object)
+func (p *processor) CreateActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
+	err := validateCreateObjectIsNew(&p.options, act.Object)
 	if err != nil {
 		return act, err
 	}
@@ -316,18 +317,18 @@ func (p *P) CreateActivityFromClient(act *vocab.Activity) (*vocab.Activity, erro
 			return errors.Annotatef(err, "unable to save object to storage %s", ob.GetLink())
 		}
 
-		_ = disseminateItemToLocalInReplyToCollections(p, ob)
+		_ = p.disseminateItemToLocalInReplyToCollections(ob)
 		return nil
 	})
 
 	return act, err
 }
 
-// UndoCreateActivity
+// UndoCreate
 //
 // Removes the side effects of an existing Create activity
 // Currently this means only removal of the Create object
-func (p P) UndoCreateActivity(create *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) UndoCreate(ctx context.Context, create *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if create == nil {
 		return create, InvalidRemoteActivity("nil Create activity")
 	}
@@ -384,7 +385,7 @@ func (p P) UndoCreateActivity(create *vocab.Activity) (*vocab.Activity, error) {
 	return create, err
 }
 
-func (p P) saveCollectionObjectForParent(parent, colIt vocab.Item) error {
+func (o *options) saveCollectionObjectForParent(parent, colIt vocab.Item) error {
 	if vocab.IsNil(colIt) {
 		// NOTE(marius): We respect the originating's object creator intention regarding which collections of an object to
 		// create, so it's their responsibility to populate them with IRIs or full Collection Objects.
@@ -394,7 +395,7 @@ func (p P) saveCollectionObjectForParent(parent, colIt vocab.Item) error {
 		return nil
 	}
 	// NOTE(marius): check first if collection exists
-	if _, err := p.s.Load(colIt.GetLink()); err == nil {
+	if _, err := o.s.Load(colIt.GetLink()); err == nil {
 		return nil
 	}
 	if vocab.IsIRI(colIt) {
@@ -404,7 +405,7 @@ func (p P) saveCollectionObjectForParent(parent, colIt vocab.Item) error {
 	}
 
 	var to, cc, bto, bcc, audience vocab.ItemCollection
-	published := p.timeNowFn()
+	var published time.Time
 	_ = vocab.OnObject(parent, func(p *vocab.Object) error {
 		to = p.To
 		bto = p.Bto
@@ -431,10 +432,13 @@ func (p P) saveCollectionObjectForParent(parent, colIt vocab.Item) error {
 		c.Bto = bto
 		c.BCC = bcc
 		c.Audience = audience
+		if published.IsZero() {
+			published = o.timeNowFn()
+		}
 		c.Published = published
 		return nil
 	})
-	_, err := p.s.Save(colIt)
+	_, err := o.s.Save(colIt)
 	return err
 }
 
@@ -443,26 +447,26 @@ func blankOrderedCollection(iri vocab.IRI, author vocab.Item) *vocab.OrderedColl
 }
 
 // CreateCollectionsForObject creates the objects corresponding to each collection that an Actor has set.
-func (p *P) CreateCollectionsForObject(it vocab.Item) error {
+func (o *options) CreateCollectionsForObject(it vocab.Item) error {
 	if vocab.IsNil(it) || !vocab.IsObject(it) {
 		return nil
 	}
-	createCollectionsForObjectFn := func(o *vocab.Object) error {
-		_ = p.saveCollectionObjectForParent(o, o.Replies)
-		_ = p.saveCollectionObjectForParent(o, o.Likes)
-		_ = p.saveCollectionObjectForParent(o, o.Shares)
+	createCollectionsForObjectFn := func(ob *vocab.Object) error {
+		_ = o.saveCollectionObjectForParent(ob, ob.Replies)
+		_ = o.saveCollectionObjectForParent(ob, ob.Likes)
+		_ = o.saveCollectionObjectForParent(ob, ob.Shares)
 		return nil
 	}
 	createCollectionsForActorFn := func(a *vocab.Actor) error {
-		_ = p.saveCollectionObjectForParent(a, a.Inbox)
-		_ = p.saveCollectionObjectForParent(a, a.Outbox)
-		_ = p.saveCollectionObjectForParent(a, a.Followers)
-		_ = p.saveCollectionObjectForParent(a, a.Following)
-		_ = p.saveCollectionObjectForParent(a, a.Liked)
+		_ = o.saveCollectionObjectForParent(a, a.Inbox)
+		_ = o.saveCollectionObjectForParent(a, a.Outbox)
+		_ = o.saveCollectionObjectForParent(a, a.Followers)
+		_ = o.saveCollectionObjectForParent(a, a.Following)
+		_ = o.saveCollectionObjectForParent(a, a.Liked)
 		// NOTE(marius): shadow creating hidden collections for Blocked and Ignored items
 		// They do not exist on the actor, so we force their creation
-		_ = p.saveCollectionObjectForParent(a, filters.BlockedType.IRI(a))
-		_ = p.saveCollectionObjectForParent(a, filters.IgnoredType.IRI(a))
+		_ = o.saveCollectionObjectForParent(a, filters.BlockedType.IRI(a))
+		_ = o.saveCollectionObjectForParent(a, filters.IgnoredType.IRI(a))
 		return vocab.OnObject(a, createCollectionsForObjectFn)
 	}
 
@@ -472,36 +476,8 @@ func (p *P) CreateCollectionsForObject(it vocab.Item) error {
 	return vocab.OnObject(it, createCollectionsForObjectFn)
 }
 
-func (p P) dereferenceIntransitiveActivityProperties(receivedIn vocab.IRI) vocab.WithIntransitiveActivityFn {
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
-
-	return func(act *vocab.IntransitiveActivity) (err error) {
-		if act.Actor, err = deref.Load(ctx, act.Actor); err != nil {
-			return err
-		}
-		return nil
-	}
-}
-
-func (p P) dereferenceActivityProperties(receivedIn vocab.IRI) vocab.WithActivityFn {
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
-
-	return func(act *vocab.Activity) (err error) {
-		if act.Object, err = deref.Load(ctx, act.Object); err != nil {
-			return err
-		}
-		return vocab.OnIntransitiveActivity(act, p.dereferenceIntransitiveActivityProperties(receivedIn))
-	}
-}
-
-func (p P) dereferenceIRIBasedOnInbox(ob vocab.Item, receivedIn vocab.IRI) (vocab.Item, error) {
-	return p.c.CtxLoadIRI(context.TODO(), ob.GetLink())
-}
-
-func CreateActivityFromServer(p *P, act *vocab.Activity) (*vocab.Activity, error) {
-	return act, disseminateItemToLocalInReplyToCollections(p, act.Object)
+func (o *options) dereferenceIRIBasedOnInbox(ob vocab.Item, receivedIn vocab.IRI) (vocab.Item, error) {
+	return o.c.CtxLoadIRI(context.TODO(), ob.GetLink())
 }
 
 // UpdateActivity
@@ -519,23 +495,26 @@ func CreateActivityFromServer(p *P, act *vocab.Activity) (*vocab.Activity, error
 // activity, this is not a partial update but a complete replacement of the object.
 // The receiving server MUST take care to be sure that the Update is authorized to modify its object. At minimum,
 // this may be done by ensuring that the Update and its object are of same origin.
-func (p *P) UpdateActivity(upd *vocab.Activity) (*vocab.Activity, error) {
-	err := vocab.OnItem(upd.Object, func(ob vocab.Item) (err error) {
-		upd.Object, err = p.loadAndUpdateSingleItem(ob)
-		return err
-	})
-	if err != nil {
-		return upd, err
+func (p *processor) UpdateActivity(ctx context.Context, upd *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
+	if IsOutbox(receivedIn) {
+		// NOTE(marius): we update the existing object only for client to server activities
+		err := vocab.OnItem(upd.Object, func(ob vocab.Item) (err error) {
+			upd.Object, err = p.loadAndUpdateSingleItem(ob)
+			return err
+		})
+		if err != nil {
+			return upd, err
+		}
 	}
-	return upd, disseminateItemToLocalInReplyToCollections(p, upd.Object)
+	return upd, p.disseminateItemToLocalInReplyToCollections(upd.Object)
 }
 
-func (p *P) loadAndUpdateSingleItem(it vocab.Item) (vocab.Item, error) {
-	old, err := p.s.Load(it.GetLink())
+func (o *options) loadAndUpdateSingleItem(it vocab.Item) (vocab.Item, error) {
+	old, err := o.s.Load(it.GetLink())
 	if err != nil {
 		return it, err
 	}
-	if old, err = p.updateSingleItem(old, it); err != nil {
+	if old, err = o.updateSingleItem(old, it); err != nil {
 		return it, err
 	}
 	return old, nil
@@ -591,7 +570,7 @@ func CleanItemCollectionDynamicProperties(it vocab.Item) error {
 	return nil
 }
 
-func (p *P) updateSingleItem(found vocab.Item, with vocab.Item) (vocab.Item, error) {
+func (o *options) updateSingleItem(found vocab.Item, with vocab.Item) (vocab.Item, error) {
 	var err error
 	if vocab.IsNil(found) {
 		return found, errors.NotFoundf("Unable to find %s %s", with.GetType(), with.GetLink())
@@ -608,36 +587,36 @@ func (p *P) updateSingleItem(found vocab.Item, with vocab.Item) (vocab.Item, err
 		return found, errors.NewConflict(err, "unable to copy item")
 	}
 	// TODO(marius): @PreHook@ we can replace this functionality with a function that creates the collections
-	if err = p.CreateCollectionsForObject(found); err != nil {
+	if err = o.CreateCollectionsForObject(found); err != nil {
 		return found, errors.Annotatef(err, "unable to save collections for object")
 	}
 
-	if err = p.updateUpdateActivityObject(found); err != nil {
+	if err = o.updateUpdateActivityObject(found); err != nil {
 		return with, errors.Annotatef(err, "unable to update activity's object %s", found.GetLink())
 	}
-	return p.s.Save(found)
+	return o.s.Save(found)
 }
 
-func (p *P) updateObjectForUpdate(it vocab.Item) error {
+func (o *options) updateObjectForUpdate(it vocab.Item) error {
 	if vocab.IsNil(it) {
 		return nil
 	}
-	return vocab.OnObject(it, func(o *vocab.Object) error {
-		o.Updated = p.timeNowFn()
+	return vocab.OnObject(it, func(ob *vocab.Object) error {
+		ob.Updated = o.timeNowFn()
 		// NOTE(marius): We're trying to automatically save tags as separate objects instead
 		// of storing them inline in the current Object.
-		return p.createNewTags(o.Tag, it)
+		return o.createNewTags(ob.Tag, it)
 	})
 }
 
-func (p *P) updateUpdateActivityObject(it vocab.Item) error {
+func (o *options) updateUpdateActivityObject(it vocab.Item) error {
 	if vocab.IsLink(it) {
 		return nil
 	}
-	return p.updateObjectForUpdate(it)
+	return o.updateObjectForUpdate(it)
 }
 
-func (p *P) updateObjectForCreate(it vocab.Item, act vocab.Item) error {
+func (o *options) updateObjectForCreate(it vocab.Item, act vocab.Item) error {
 	if act == nil || vocab.IsNil(it) {
 		return nil
 	}
@@ -662,61 +641,61 @@ func (p *P) updateObjectForCreate(it vocab.Item, act vocab.Item) error {
 		}
 	}
 
-	return vocab.OnObject(it, func(o *vocab.Object) error {
+	return vocab.OnObject(it, func(ob *vocab.Object) error {
 		// See https://www.w3.org/TR/ActivityPub/#create-activity-outbox
 		// Copying the actor's IRI to the object's "AttributedTo"
-		if vocab.IsNil(o.AttributedTo) {
-			o.AttributedTo = attributedTo.Normalize()
+		if vocab.IsNil(ob.AttributedTo) {
+			ob.AttributedTo = attributedTo.Normalize()
 		}
 
 		// TODO(marius): Move these to a ProcessObject function
 		//  Set the published date
 		_ = vocab.OnObject(act, func(actOb *vocab.Object) error {
 			// Merging the activity's and the object's "Audience"
-			dedup(&actOb.Audience, &o.Audience)
+			dedup(&actOb.Audience, &ob.Audience)
 			// Merging the activity's and the object's "To" addressing
-			dedup(&actOb.To, &o.To)
+			dedup(&actOb.To, &ob.To)
 			// Merging the activity's and the object's "Bto" addressing
-			dedup(&actOb.Bto, &o.Bto)
+			dedup(&actOb.Bto, &ob.Bto)
 			// Merging the activity's and the object's "Cc" addressing
-			dedup(&actOb.CC, &o.CC)
+			dedup(&actOb.CC, &ob.CC)
 			// Merging the activity's and the object's "Bcc" addressing
-			dedup(&actOb.BCC, &o.BCC)
+			dedup(&actOb.BCC, &ob.BCC)
 			return nil
 		})
 
-		if o.Published.IsZero() {
-			o.Published = p.timeNowFn()
+		if ob.Published.IsZero() {
+			ob.Published = o.timeNowFn()
 		}
 
 		// NOTE(marius): set the activity's ID _after_ we updated the recipients.
 		// See the extra check done in processClientActivity before setting the Activity ID.
-		if err := SetIDIfMissing(act, nil, p.createIDFn); err != nil {
+		if err := SetIDIfMissing(act, nil, o.createIDFn); err != nil {
 			return err
 		}
 
 		// NOTE(marius): now that we've set the object's attributedTo, we
 		// can try to set its ID.
-		if err := SetIDIfMissing(o, act, p.createIDFn); err != nil {
+		if err := SetIDIfMissing(ob, act, o.createIDFn); err != nil {
 			return err
 		}
 
-		if err := p.CreateCollectionsForObject(it); err != nil {
+		if err := o.CreateCollectionsForObject(it); err != nil {
 			return errors.Annotatef(err, "unable to save collections for object: %s", it.GetLink())
 		}
 
 		// NOTE(marius): We're trying to automatically save tags as separate objects instead
 		// of storing them inline in the current Object.
-		return p.createNewTags(o.Tag, it)
+		return o.createNewTags(ob.Tag, it)
 	})
 }
 
 // updateCreateActivityObject updates the activity and object's recipients.
-func (p *P) updateCreateActivityObject(ob vocab.Item, act vocab.Item) error {
+func (o *options) updateCreateActivityObject(ob vocab.Item, act vocab.Item) error {
 	if vocab.IsLink(ob) {
 		return nil
 	}
-	return p.updateObjectForCreate(ob, act)
+	return o.updateObjectForCreate(ob, act)
 }
 
 // DeleteActivity
@@ -726,7 +705,7 @@ func (p *P) updateCreateActivityObject(ob vocab.Item, act vocab.Item) error {
 // The Delete activity is used to delete an already existing object. The side effect of this is that the server MAY
 // replace the object with a Tombstone of the object that will be displayed in activities which reference the deleted
 // object. If the deleted object is requested the server SHOULD respond with either the HTTP 410 Gone status code
-// if a Tombstone object is presented as the response body, otherwise respond with a HTTP 404 Not Found.
+// if a Tombstone object is presented as the response body, otherwise respond with an HTTP 404 Not Found.
 //
 // https://www.w3.org/TR/activitypub/#delete-activity-inbox
 //
@@ -737,7 +716,7 @@ func (p *P) updateCreateActivityObject(ob vocab.Item, act vocab.Item) error {
 // Note: that after an activity has been transmitted from an origin server to a remote server, there is nothing in the
 //
 // ActivityPub protocol that can enforce remote deletion of an object's representation.
-func (p P) DeleteActivity(act *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) DeleteActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	// NOTE(marius): I think this is only relevant to @c2s processing
 	var err error
 	ob := act.Object
@@ -762,8 +741,8 @@ func (p P) DeleteActivity(act *vocab.Activity) (*vocab.Activity, error) {
 	return act, nil
 }
 
-func (p P) replaceItemWithTombstone(it vocab.Item, toRemove *vocab.ItemCollection) error {
-	return vocab.OnItem(it, p.loadTombstoneForDelete(toRemove))
+func (o *options) replaceItemWithTombstone(it vocab.Item, toRemove *vocab.ItemCollection) error {
+	return vocab.OnItem(it, o.loadTombstoneForDelete(toRemove))
 }
 
 func removeItemCollections(st WriteStore, it vocab.Item) error {
@@ -794,9 +773,9 @@ func removeItemCollections(st WriteStore, it vocab.Item) error {
 	})
 }
 
-func (p P) loadTombstoneForDelete(toRemove *vocab.ItemCollection) func(vocab.Item) error {
+func (o *options) loadTombstoneForDelete(toRemove *vocab.ItemCollection) func(vocab.Item) error {
 	return func(it vocab.Item) error {
-		found, err := p.s.Load(it.GetLink())
+		found, err := o.s.Load(it.GetLink())
 		if err != nil {
 			return err
 		}
@@ -805,13 +784,13 @@ func (p P) loadTombstoneForDelete(toRemove *vocab.ItemCollection) func(vocab.Ite
 		}
 
 		// NOTE(marius): we don't want the object's collections to still be accessible
-		_ = removeItemCollections(p.s, it)
+		_ = removeItemCollections(o.s, it)
 
 		t := vocab.Tombstone{
 			ID:         found.GetLink(),
 			Type:       vocab.TombstoneType,
 			To:         vocab.ItemCollection{vocab.PublicNS},
-			Deleted:    p.timeNowFn(),
+			Deleted:    o.timeNowFn(),
 			FormerType: found.GetType(),
 		}
 		*toRemove = append(*toRemove, t)

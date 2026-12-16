@@ -31,6 +31,15 @@ type validator struct {
 	opOut
 
 	options
+
+	// authorizedActor
+	authorizedActor vocab.Item
+	// receivingCollection
+	receivingCollection vocab.IRI
+	// receivingActor
+	receivingActor vocab.Item
+	// receivingCollectionType
+	receivingCollectionType vocab.CollectionPath
 }
 
 func (v *validator) validateFn(act vocab.Item, author vocab.Item, receivedIn vocab.IRI) ssm.Fn {
@@ -85,10 +94,12 @@ func (v *validator) validate(ctx context.Context, act vocab.Item, authorized voc
 	//  This should allow us to move the extra logic from the go-ap/authorize.remoteKeyLoader for validating
 	//  the actor validity here.
 
+	v.receivingCollection = receivedIn
+	v.authorizedActor = authorized
 	if vocab.IsNil(authorized) {
-		authorized = vocab.PublicNS
+		v.authorizedActor = vocab.PublicNS
 	}
-	authorizedID := authorized.GetID()
+	authorizedID := v.authorizedActor.GetID()
 
 	// NOTE(marius): check activity is valid
 	if err := mustBeObject(act); err != nil {
@@ -107,15 +118,15 @@ func (v *validator) validate(ctx context.Context, act vocab.Item, authorized voc
 		}
 	}
 
-	receivingActor, receivedCollectionType := v.iriTyper.Split(receivedIn)
-	if vocab.IsNil(receivingActor) {
+	v.receivingActor, v.receivingCollectionType = v.iriTyper.Split(receivedIn)
+	if vocab.IsNil(v.receivingActor) {
 		return nil, ValidationError("unable to find collection actor for %s", receivedIn)
 	}
 
 	var err error
-	switch receivedCollectionType {
+	switch v.receivingCollectionType {
 	case vocab.Inbox:
-		if v.actorHasBlockedFn(receivingActor)(authorizedID) {
+		if v.actorHasBlockedFn(v.receivingActor)(authorizedID) {
 			// NOTE(marius): we mask the actual error
 			return nil, errors.NotFoundf("%s collection not found", receivedIn)
 		}
@@ -124,16 +135,16 @@ func (v *validator) validate(ctx context.Context, act vocab.Item, authorized voc
 			return nil, errors.Unauthorizedf("actor is not authorized to access %s collection", receivedIn)
 		}
 
-		if act, err = v.validateServerActivity(ctx, act, authorized, receivingActor); err != nil {
+		if act, err = v.validateServerActivity(ctx, act, v.authorizedActor, v.receivingActor); err != nil {
 			return nil, err
 		}
 	case vocab.Outbox:
 		// NOTE(marius): check for equality between author and activity Actors
-		if !v.actorAllowedOutboxAccess(authorizedID, receivingActor.GetID()) {
+		if !v.actorAllowedOutboxAccess(authorizedID, v.receivingActor.GetID()) {
 			return nil, errors.Unauthorizedf("actor is not authorized to access %s collection", receivedIn)
 		}
 
-		if act, err = v.validateClientActivity(ctx, act, authorized); err != nil {
+		if act, err = v.validateClientActivity(ctx, act, v.authorizedActor); err != nil {
 			return nil, err
 		}
 	default:
@@ -223,24 +234,33 @@ func (v *validator) validateServerActivity(ctx context.Context, act vocab.Item, 
 		return act, err
 	}
 
-	if vocab.ActivityTypes.Match(typ) {
-		err = vocab.OnActivity(act, func(act *vocab.Activity) error {
-			if act.Object, err = v.validateRemoteObject(ctx, act.Object); err != nil {
-				return err
-			}
-			switch {
-			case vocab.ContentManagementActivityTypes.Match(typ) && !vocab.RelationshipType.Match(act.Object.GetType()):
-				_, err = v.validateRemoteContentManagementActivity(ctx, act)
-			case vocab.CollectionManagementActivityTypes.Match(typ):
-				_, err = v.validateLocalCollectionManagementActivity(ctx, act)
-			}
+	obIsRelationshipType := false
+	_ = vocab.OnActivity(act, func(act *vocab.Activity) error {
+		if act.Object, err = v.validateRemoteObject(ctx, act.Object); err != nil {
+			return err
+		}
+		obIsRelationshipType = vocab.RelationshipType.Match(act.Object.GetType())
+		return nil
+	})
+
+	switch {
+	case vocab.ContentManagementActivityTypes.Match(typ) && !obIsRelationshipType:
+		err = vocab.OnActivity(act, func(cm *vocab.Activity) error {
+			act, err = v.validateRemoteContentManagementActivity(ctx, cm)
 			return err
 		})
-		if err != nil {
-			return act, err
-		}
+	case vocab.CollectionManagementActivityTypes.Match(typ):
+		err = vocab.OnActivity(act, func(cm *vocab.Activity) error {
+			act, err = v.validateLocalCollectionManagementActivity(ctx, cm)
+			return err
+		})
+	case vocab.NegatingActivityTypes.Match(typ):
+		err = vocab.OnActivity(act, func(cm *vocab.Activity) error {
+			act, err = v.validateLocalNegatingActivity(ctx, cm)
+			return err
+		})
 	}
-	return act, nil
+	return act, err
 }
 
 func (v *validator) validateRemoteContentManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
@@ -402,18 +422,18 @@ func (v *validator) actorAllowedOutboxAccess(authorized vocab.IRI, actor vocab.I
 	return authorized.Equal(actor)
 }
 
-func (v *validator) actorHasBlockedFn(act vocab.Item) func(act vocab.Item) bool {
-	blocked := loadBlockedForActor(v.s, act)
-	if blocked == nil {
+func (v *validator) actorHasBlockedFn(blocker vocab.Item) func(vocab.Item) bool {
+	blockedActors := loadBlockedForActor(v.s, blocker)
+	if blockedActors == nil {
 		return func(_ vocab.Item) bool {
 			return false
 		}
 	}
 
-	return func(act vocab.Item) bool {
+	return func(blockee vocab.Item) bool {
 		result := false
-		_ = vocab.OnItem(act, func(item vocab.Item) error {
-			if result = blocked.IRIs().Contains(item.GetID()); result {
+		_ = vocab.OnItem(blockee, func(item vocab.Item) error {
+			if result = blockedActors.IRIs().Contains(item.GetID()); result {
 				return errors.Newf("skip")
 			}
 			return nil
@@ -474,7 +494,7 @@ func (v *validator) validateClientActivity(ctx context.Context, act vocab.Item, 
 			case vocab.RelationshipManagementActivityTypes.Match(typ):
 				_, err = v.validateClientRelationshipManagementActivity(ctx, act)
 			case vocab.NegatingActivityTypes.Match(typ):
-				_, err = v.validateClientNegatingActivity(ctx, act)
+				_, err = v.validateLocalNegatingActivity(ctx, act)
 			}
 			return err
 		})
@@ -635,8 +655,8 @@ func (v *validator) validateClientRelationshipManagementActivity(ctx context.Con
 	return act, nil
 }
 
-// validateClientNegatingActivity
-func (v *validator) validateClientNegatingActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
+// validateLocalNegatingActivity
+func (v *validator) validateLocalNegatingActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errMissingObject(act.Type)
 	}

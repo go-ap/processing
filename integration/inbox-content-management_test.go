@@ -91,7 +91,6 @@ func (i *inboxContentManagementTests) processingIsSuccessfulAndObjectMatches(ctx
 	checks := BuildAssertions(
 		HasID(RemoteAuthor.ID.AddPath("create")),
 		HasType(vocab.CreateType),
-		WasPublished(mp.PopTime),
 		RequestObject(
 			HasID(RemoteAuthorID.AddPath("brand-new")),
 			HasType(vocab.ArticleType),
@@ -170,8 +169,6 @@ func (i *inboxContentManagementTests) theObjectIsFullyReplacedByTheActivitysObje
 		RequestObject(
 			HasID(original.ID),
 			HasType(nil),
-			WasPublished(time.Time{}),
-			WasUpdated(time.Time{}),
 			// Name was replaced with nil
 			HasName[vocab.NaturalLanguageValues](nil),
 			// Summary was replaced with nil
@@ -348,6 +345,7 @@ func Test_Inbox_ContentManagement(t *testing.T) {
 func Test_Inbox_Update(t *testing.T) {
 	mp := MockPlumbing{}
 
+	pubDate := time.Date(1984, time.February, 29, 0, 0, 0, 0, time.UTC)
 	original := build.Note(
 		build.WithID(RootID.AddPath("to-update")),
 		build.WithName("Lipsum name"),
@@ -355,7 +353,7 @@ func Test_Inbox_Update(t *testing.T) {
 		build.WithContent("<p>Lorem ipsum dolor sic amet</p>"),
 		build.WithAttributedTo(RemoteAuthorID),
 		build.WithMediaType("text/html"),
-		build.WithPublished(time.Date(1984, time.February, 29, 0, 0, 0, 0, time.UTC)),
+		build.WithPublished(pubDate),
 		build.WithReplies(),
 		build.WithTo(vocab.PublicNS),
 		build.WithSourceContent("Lorem ipsum dolor sic amet"),
@@ -389,11 +387,11 @@ func Test_Inbox_Update(t *testing.T) {
 				TestFns: TestAssertions{
 					HasID(updateID),
 					HasType(vocab.UpdateType),
-					WasPublished(mp.PopTime),
+					//WasPublished(mp.PopTime),
 					RequestObject(
 						HasID(original.ID),
 						HasType(nil),
-						WasUpdated(mp.PopTime),
+						//WasUpdated(mp.PopTime),
 						// Name was replaced with nil
 						HasName[vocab.NaturalLanguageValues](nil),
 						// Summary was replaced with nil

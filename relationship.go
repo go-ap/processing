@@ -15,7 +15,7 @@ import (
 // of interpersonal and social relationships (e.g. friend requests, management of social network, etc).
 // See 5.2 Representing Relationships Between Entities for more information:
 // https://www.w3.org/TR/activitystreams-vocabulary/#connections
-func (p *P) RelationshipManagementActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) RelationshipManagementActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("Missing object for %s Activity", act.Type)
 	}
@@ -24,15 +24,15 @@ func (p *P) RelationshipManagementActivity(act *vocab.Activity, receivedIn vocab
 	}
 	switch {
 	case vocab.FollowType.Match(act.Type):
-		return p.FollowActivity(act, receivedIn)
+		return p.FollowActivity(ctx, act, receivedIn)
 	case vocab.RejectType.Match(act.Type):
 		fallthrough
 	case vocab.TentativeRejectType.Match(act.Type):
-		return p.RejectActivity(act)
+		return p.RejectActivity(ctx, act, receivedIn)
 	case vocab.TentativeAcceptType.Match(act.Type):
 		fallthrough
 	case vocab.AcceptType.Match(act.Type):
-		return p.AcceptActivity(act, receivedIn)
+		return p.AcceptActivity(ctx, act, receivedIn)
 	case vocab.BlockType.Match(act.Type):
 		//return p.BlockActivity(act, receivedIn)
 		fallthrough
@@ -78,7 +78,7 @@ func (p *P) RelationshipManagementActivity(act *vocab.Activity, receivedIn vocab
 // an actor for perhaps six months while the follower remains unreachable, it is reasonable that the delivering
 // server remove the subscriber from the followers list. Timeframes and behavior for dealing with unreachable
 // actors are left to the discretion of the delivering server.
-func (p *P) FollowActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Activity, error) {
+func (p *processor) FollowActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
 		return act, nil
 	}
@@ -97,7 +97,7 @@ func (p *P) FollowActivity(act *vocab.Activity, receivedIn vocab.IRI) (*vocab.Ac
 			// to respond with an Accept activity for finalizing the follow process.
 			return nil
 		}
-		return dispatchFollowSideEffectToLocalCollections(p, act)
+		return p.dispatchFollowSideEffectToLocalCollections(ctx, act)
 	})
 	return act, nil
 }
@@ -108,7 +108,7 @@ var UndoableRelationshipActivityTypes = vocab.ActivityVocabularyTypes{
 	vocab.AcceptType, vocab.TentativeAcceptType,
 }
 
-// UndoRelationshipManagementActivity
+// UndoRelationshipManagement
 //
 // Removes the side effects of an existing RelationshipActivity activity (Follow, Block, Ignore, Flag)
 // Currently this means the removal of the object from the collection corresponding to the original Activity type.
@@ -118,7 +118,7 @@ var UndoableRelationshipActivityTypes = vocab.ActivityVocabularyTypes{
 // Accept, TentativeAccept - undos the activity it has as an object
 // Follow - removes the Follow's Object from its Actor following collection
 //   - removes the Follow's Actor from its Object followers collection
-func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.Activity, error) {
+func (p *processor) UndoRelationshipManagement(ctx context.Context, toUndo *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
 	if toUndo == nil {
 		return toUndo, InvalidRemoteActivity("nil relationship activity")
 	}
@@ -152,7 +152,6 @@ func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.A
 	}
 
 	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
-	ctx := context.TODO()
 
 	// NOTE(marius): when this is just an IRI, we try to dereference it.
 	//  This should probably be done at validation time.
@@ -170,7 +169,8 @@ func (p *P) UndoRelationshipManagementActivity(toUndo *vocab.Activity) (*vocab.A
 		// NOTE(marius): when receiving Undo for Accept:
 		//  * we need to Undo the Accept's Object
 		_ = vocab.OnActivity(toUndo.Object, func(follow *vocab.Activity) error {
-			return p.undoThisActivity(follow)
+			_, err := p.undoThisActivity(ctx, follow, receivedIn)
+			return err
 		})
 	case vocab.FollowType.Match(typ):
 		// NOTE(marius): when receiving Undo for Follow:

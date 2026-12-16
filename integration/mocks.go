@@ -62,6 +62,8 @@ var (
 	WasUpdated              = mocks.WasUpdated
 	HasFormerType           = mocks.HasFormerType
 	WasDeleted              = mocks.WasDeleted
+	HasMediaType            = mocks.HasMediaType
+	HasReplies              = mocks.HasReplies
 	PublicKey               = mocks.PublicKey
 	ReceivedActivityMatches = mocks.ReceivedActivityMatches
 	DoesNotHaveItem         = mocks.DoesNotHaveItem
@@ -80,4 +82,8 @@ func HasSummary[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
 
 func HasContent[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
 	return mocks.HasContent[T](cont)
+}
+
+func HasSource[T ~string | vocab.NaturalLanguageValues](cont T, mt vocab.MimeType) ItemAssertFn {
+	return mocks.HasSource[T](cont, mt)
 }
