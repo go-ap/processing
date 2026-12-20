@@ -74,12 +74,14 @@ func defaultIDGenerator(base vocab.IRI) IDGenerator {
 	}
 }
 
-func authorAuthorizationCheck(st Store) func(actor, ob vocab.Item) error {
-	d := dereferencer{s: st}
+func authorAuthorizationCheck(o *options) func(actor, ob vocab.Item) error {
+	d := dereferencer{options: *o}
 	return func(actor, ob vocab.Item) (err error) {
-		ob, err = d.Load(context.Background(), ob)
-		if err != nil {
-			return err
+		if vocab.IsIRI(ob) {
+			ob, err = d.Load(context.Background(), ob)
+			if err != nil {
+				return err
+			}
 		}
 
 		actorIRI := actor.GetLink()
@@ -247,6 +249,9 @@ func validateCreateObjectIsNew(p *options, ob vocab.Item) error {
 	}
 
 	checkIfExists := func(it vocab.Item) bool {
+		if !p.IsLocal(it) {
+			return false
+		}
 		absent := true
 		_ = vocab.OnObject(it, func(ob *vocab.Object) error {
 			// NOTE(marius): it is valid to have an object without an ID when processing a C2S Create activity
@@ -297,19 +302,25 @@ func validateCreateObjectIsNew(p *options, ob vocab.Item) error {
 // inbox, and it is likely that the server will want to locally store a representation of this activity and its
 // accompanying object. However, this mostly happens in general with processing activities delivered to an inbox anyway.
 func (p *processor) CreateActivity(ctx context.Context, act *vocab.Activity, receivedIn vocab.IRI) (vocab.Item, error) {
-	err := validateCreateObjectIsNew(&p.options, act.Object)
-	if err != nil {
-		return act, err
+	if IsOutbox(receivedIn) {
+		if err := validateCreateObjectIsNew(&p.options, act.Object); err != nil {
+			return act, err
+		}
+	} else {
+		if vocab.IsNil(act.Object) {
+			return act, errors.BadRequestf("the passed object is nil")
+		}
 	}
 
-	err = vocab.OnItem(act.Object, func(ob vocab.Item) error {
+	err := vocab.OnItem(act.Object, func(ob vocab.Item) error {
 		if vocab.ActorTypes.Match(ob.GetType()) {
 			// TODO(marius): @PreHook@ we can replace this with a pre-hook function on Create activities to create they keys
 			if err := vocab.OnActor(ob, p.actorKeyGenFn); err != nil {
 				return errors.Annotatef(err, "unable to generate private/public key pair for object %s", ob.GetLink())
 			}
 		}
-		if err = p.updateCreateActivityObject(ob, act); err != nil {
+		err := p.updateCreateActivityObject(ob, act)
+		if err != nil {
 			return errors.Annotatef(err, "unable to create activity's object %s", ob.GetLink())
 		}
 

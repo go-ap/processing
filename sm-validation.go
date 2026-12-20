@@ -32,6 +32,8 @@ type validator struct {
 
 	options
 
+	persistItems bool
+
 	// authorizedActor
 	authorizedActor vocab.Item
 	// receivingCollection
@@ -153,15 +155,14 @@ func (v *validator) validate(ctx context.Context, act vocab.Item, authorized voc
 	return act, nil
 }
 
-var needFullObjectTypes = vocab.ActivityVocabularyTypes{vocab.UpdateType, vocab.CreateType}
-
 // validateClientContentManagementActivity
 func (v *validator) validateClientContentManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	l := v.s
 	if vocab.IsNil(act.Object) {
-		return act, errors.BadRequestf("nil object for %v activity", act.Type)
+		return act, errMissingObject(act.Type)
 	}
 
+	needFullObjectTypes := vocab.ActivityVocabularyTypes{vocab.UpdateType, vocab.CreateType}
 	typ := act.GetType()
 	if needFullObjectTypes.Match(typ) {
 		if err := propMustBeObject(act, vocab.ObjectOf); err != nil {
@@ -236,7 +237,7 @@ func (v *validator) validateServerActivity(ctx context.Context, act vocab.Item, 
 
 	obIsRelationshipType := false
 	_ = vocab.OnActivity(act, func(act *vocab.Activity) error {
-		if act.Object, err = v.validateRemoteObject(ctx, act.Object); err != nil {
+		if act.Object, err = v.validateRemoteItemExists(ctx, act.Object); err != nil {
 			return err
 		}
 		obIsRelationshipType = vocab.RelationshipType.Match(act.Object.GetType())
@@ -267,63 +268,88 @@ func (v *validator) validateRemoteContentManagementActivity(ctx context.Context,
 	if vocab.IsNil(act.Object) {
 		return act, errors.BadRequestf("nil object for %v activity", act.Type)
 	}
+
+	original := act.Object
+
 	typ := act.Type
-	if needFullObjectTypes.Match(typ) {
-		if err := propMustBeObject(act, vocab.ObjectOf); err != nil {
+	if vocab.UpdateType.Match(typ) {
+		err := propMustBeObject(act, vocab.ObjectOf)
+		if err != nil {
+			return act, errors.NewBadRequest(err, "%v activity needs a full object", typ)
+		}
+		original, err = v.dereferenceItem(ctx, act.Object.GetLink())
+	} else if vocab.IsIRI(act.Object) {
+		// NOTE(marius): if the Create or Delete object is passed as an IRI on remote activities,
+		// we should still try to dereference it.
+		var err error
+		act.Object, err = v.dereferenceItem(ctx, act.Object.GetLink())
+		if err != nil {
 			return act, errors.NewBadRequest(err, "%v activity needs a full object", typ)
 		}
 	}
 
-	if !(vocab.ActivityVocabularyTypes{vocab.UpdateType, vocab.DeleteType}).Match(act.Type) {
-		// NOTE(marius) exit early
-		return act, nil
+	if vocab.IsIRI(original) {
+		var err error
+		original, err = v.dereferenceItem(ctx, act.Object.GetLink())
+		if err != nil {
+			return act, err
+		}
 	}
 
-	err := vocab.OnItem(act.Object, func(ob vocab.Item) error {
+	err := vocab.OnItem(original, func(ob vocab.Item) error {
 		if vocab.ActivityTypes.Match(ob.GetType()) {
 			return errors.BadRequestf("trying to modify an immutable activity")
-		}
-
-		// NOTE(marius): Update activities should always have an embedded replacement copy
-		if vocab.IsIRI(ob) && vocab.UpdateType.Match(act.Type) {
-			return errors.BadRequestf("unable to process IRI object for %v activity", act.Type)
 		}
 
 		if len(ob.GetLink()) == 0 {
 			return errors.BadRequestf("empty object id for %v activity", act.Type)
 		}
-		deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
 
-		found, err := deref.Load(ctx, ob.GetLink())
-		if err != nil || vocab.IsNil(found) || vocab.IsIRI(found) {
-			return errors.Annotatef(err, "failed to dereference object")
-		}
 		// NOTE(marius): check if found object is modifiable for the current activity actor.
-		if err = v.objectAuthCheckFn(act.Actor, found); err != nil {
+		if err := v.objectAuthCheckFn(act.Actor, ob); err != nil {
 			return err
 		}
-		ob = found
 		return nil
 	})
 	return act, err
 }
 
+func (v *validator) validateRemoteUpdateActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
+	original, err := v.s.Load(act.Object.GetLink())
+	if err != nil {
+		return act, err
+	}
+	err = vocab.OnItem(original, func(ob vocab.Item) error {
+		// NOTE(marius): check if found object is modifiable for the current activity actor.
+		return v.objectAuthCheckFn(act.Actor, ob)
+	})
+	return act, err
+}
+
 func (v *validator) validateLocalCollectionManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
+	if vocab.IsNil(act.Object) {
+		return act, errMissingObject(act.Type)
+	}
+
+	var err error
+	if act.Object, err = v.dereferenceItem(ctx, act.Object); err != nil {
+		return act, err
+	}
 	if !vocab.IsNil(act.Target) {
 		// NOTE(marius): the target is either a local object, and we need to
 		// make sure the actor is allowed to operate on it, or is a remote object
 		// and we don't need to do any local processing.
-		target, err := v.validateLocalObject(ctx, act.Target)
+		target, err := v.dereferenceItem(ctx, act.Target)
 		if err != nil {
-			if target, err = v.validateRemoteObject(ctx, act.Target); err != nil {
+			if target, err = v.validateRemoteItemExists(ctx, act.Target); err != nil {
 				return act, err
 			}
 		}
 		act.Target = target
 	}
-	var err error
+
 	if !vocab.IsNil(act.Origin) {
-		if act.Origin, err = v.validateRemoteObject(ctx, act.Origin); err != nil {
+		if act.Origin, err = v.validateRemoteItemExists(ctx, act.Origin); err != nil {
 			return act, err
 		}
 	}
@@ -364,8 +390,8 @@ func (v *validator) validateLocalCollectionManagementActivity(ctx context.Contex
 	return act, nil
 }
 
-func (v *validator) validateLocalObject(ctx context.Context, o vocab.Item) (vocab.Item, error) {
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
+func (v *validator) dereferenceItem(ctx context.Context, o vocab.Item) (vocab.Item, error) {
+	deref := dereferencer{options: v.options}
 
 	objects := make(vocab.ItemCollection, 0, 2)
 	err := vocab.OnItem(o, func(it vocab.Item) error {
@@ -379,12 +405,15 @@ func (v *validator) validateLocalObject(ctx context.Context, o vocab.Item) (voca
 		if vocab.IsIRI(it) {
 			return errors.BadRequestf("unable to dereference Activity Object: %s", it)
 		}
+		if v.persistItems {
+			_, _ = v.s.Save(it)
+		}
 		return objects.Append(it)
 	})
 	return objects.Normalize(), err
 }
 
-func (v *validator) validateRemoteObject(ctx context.Context, o vocab.Item) (vocab.Item, error) {
+func (v *validator) validateRemoteItemExists(ctx context.Context, o vocab.Item) (vocab.Item, error) {
 	if vocab.IsNil(o) {
 		return o, InvalidActivityObject("is nil")
 	}
@@ -462,7 +491,7 @@ func (v *validator) validateClientActivity(ctx context.Context, act vocab.Item, 
 			act.AttributedTo = act.Actor.GetID()
 		}
 		if !vocab.IsNil(act.Target) {
-			if act.Target, err = v.validateLocalObject(ctx, act.Target); err != nil {
+			if act.Target, err = v.dereferenceItem(ctx, act.Target); err != nil {
 				return err
 			}
 		}
@@ -478,9 +507,6 @@ func (v *validator) validateClientActivity(ctx context.Context, act vocab.Item, 
 			// TODO(marius): this needs to be extended by a ValidateActivityClientObject
 			//   because the first step would be to test the object in the context of the activity
 			//   The ValidateActivityClientObject could then validate just the object itself.
-			if act.Object, err = v.validateLocalObject(ctx, act.Object); err != nil {
-				return err
-			}
 
 			switch {
 			case vocab.ContentManagementActivityTypes.Match(typ) && !obIsRelationship:
@@ -564,8 +590,7 @@ func (v *validator) validateActor(ctx context.Context, a, expected vocab.Item) (
 // ValidateClientReactionsActivity
 func (v *validator) validateClientReactionsActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
-		// TODO(marius): this needs an error probably
-		return act, nil
+		return act, errMissingObject(act.Type)
 	}
 
 	var err error
@@ -580,7 +605,7 @@ func (v *validator) validateClientReactionsActivity(ctx context.Context, act *vo
 
 // validateClientAcceptActivity
 func (v *validator) validateClientAcceptActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
-	if act, err := v.validateAcceptActivity(ctx, act); err != nil {
+	if _, err := v.validateAcceptActivity(ctx, act); err != nil {
 		return act, err
 	}
 	if vocab.IsIRI(act.Object) {
@@ -601,7 +626,7 @@ func (v *validator) validateAcceptActivity(ctx context.Context, act *vocab.Activ
 
 // validateClientRejectActivity
 func (v *validator) validateClientRejectActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
-	if act, err := v.validateRejectActivity(ctx, act); err != nil {
+	if _, err := v.validateRejectActivity(ctx, act); err != nil {
 		return act, err
 	}
 
@@ -621,21 +646,27 @@ func (v *validator) validateRejectActivity(ctx context.Context, act *vocab.Activ
 // validateClientNotificationActivity
 func (v *validator) validateClientNotificationActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
 	if vocab.IsNil(act.Object) {
-		return act, InvalidActivityObject("is nil")
+		return act, errMissingObject(act.Type)
 	}
 
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
-
-	if ob, err := deref.Load(ctx, act.Object); err != nil {
+	var err error
+	if act.Object, err = v.dereferenceItem(ctx, act.Object); err != nil {
 		return act, err
-	} else {
-		act.Object = ob
 	}
+
 	return act, nil
 }
 
 // validateClientRelationshipManagementActivity
 func (v *validator) validateClientRelationshipManagementActivity(ctx context.Context, act *vocab.Activity) (vocab.Item, error) {
+	if vocab.IsNil(act.Object) {
+		return act, errMissingObject(act.Type)
+	}
+	var err error
+	if act.Object, err = v.dereferenceItem(ctx, act.Object); err != nil {
+		return act, err
+	}
+
 	l := v.s
 	switch {
 	case vocab.FollowType.Match(act.Type):
@@ -664,14 +695,12 @@ func (v *validator) validateLocalNegatingActivity(ctx context.Context, act *voca
 		return act, errMissingActor(act.Type)
 	}
 
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
-
-	if ob, err := deref.Load(ctx, act.Object); err != nil {
+	var err error
+	if act.Object, err = v.dereferenceItem(ctx, act.Object); err != nil {
 		return act, err
-	} else {
-		act.Object = ob
 	}
-	err := vocab.OnActivity(act.Object, func(toUndo *vocab.Activity) error {
+
+	err = vocab.OnActivity(act.Object, func(toUndo *vocab.Activity) error {
 		if vocab.IsNil(toUndo.Actor) {
 			return errors.BadRequestf("unable to Undo activity with nil Actor")
 		}

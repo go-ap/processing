@@ -3,7 +3,7 @@ module github.com/go-ap/processing
 go 1.27
 
 require (
-	git.sr.ht/~mariusor/lw v0.0.0-20261123081753-504d91c384ed
+	git.sr.ht/~mariusor/lw v0.0.0-20261218112423-270e2feb6431
 	git.sr.ht/~mariusor/ssm v0.0.0-20261203154700-41acbdc2e8ee
 	github.com/carlmjohnson/requests v0.26.3
 	github.com/cucumber/godog v0.16.0
@@ -58,11 +58,11 @@ require (
 	go.opentelemetry.io/otel/trace v1.48.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
-	golang.org/x/net v0.63.0 // indirect
-	golang.org/x/sys v0.50.0 // indirect
-	golang.org/x/term v0.48.0 // indirect
-	golang.org/x/text v0.44.0 // indirect
-	golang.org/x/tools v0.52.0 // indirect
+	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/sys v0.51.0 // indirect
+	golang.org/x/term v0.49.0 // indirect
+	golang.org/x/text v0.45.0 // indirect
+	golang.org/x/tools v0.53.0 // indirect
 	gopkg.in/neurosnap/sentences.v1 v1.0.7 // indirect
 	quamina.net/go/quamina/v2 v2.0.3 // indirect
 )

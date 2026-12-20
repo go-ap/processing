@@ -36,7 +36,7 @@ func (p *processor) ProcessActivity(ctx context.Context, act vocab.Item, author 
 	if vocab.IsNil(act) {
 		return act, InvalidRemoteActivity("is nil")
 	}
-	if len(act.GetLink()) == 0 {
+	if len(act.GetID()) == 0 {
 		if err := SetIDIfMissing(act, nil, p.createIDFn); err != nil {
 			return act, err
 		}
@@ -124,13 +124,13 @@ func (p *processor) processDelivery(ctx context.Context, act vocab.Item, receive
 	switch {
 	case IsOutbox(receivedIn):
 		// TODO(marius): aggregate all local and remote collections
-		return p.ProcessOutboxDelivery(act, receivedIn)
+		return p.ProcessOutboxDelivery(ctx, act, receivedIn)
 	case IsInbox(receivedIn):
 		firstDelivery := true
 		if existing, _ := p.s.Load(act.GetLink()); !vocab.IsNil(existing) {
 			firstDelivery = false
 		}
-		return p.ProcessInboxDelivery(act, receivedIn, firstDelivery)
+		return p.ProcessInboxDelivery(ctx, act, receivedIn, firstDelivery)
 	default:
 		return errors.MethodNotAllowedf("invalid collection for processing activities %s", receivedIn)
 	}

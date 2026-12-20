@@ -132,7 +132,7 @@ func (i *inboxRelationshipTests) weRespondWithAnAcceptActivity(ctx context.Conte
 	// the Author's outbox.
 	ms := Remote(
 		WithClientActorKey(Author, Ed2559Key),
-		WithHandlers(Handler(vocab.Inbox.IRI(RemoteAuthor), ReceivedActivityIdenticalTo(t, accept))),
+		WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))),
 	)
 
 	mp := MockPlumbing{}
@@ -187,7 +187,7 @@ func (i *inboxRelationshipTests) weSendAnAcceptActivityInResponse(ctx context.Co
 	// the Author's outbox.
 	ms = Remote(
 		WithClientActorKey(Author, Ed2559Key),
-		WithHandlers(Handler(vocab.Inbox.IRI(RemoteAuthor), ReceivedActivityIdenticalTo(t, accept))),
+		WithHandlers(Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor))),
 	)
 
 	p = mp.InitP(processing.WithStorage(i.st), WithRemote(ms))

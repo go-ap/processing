@@ -58,9 +58,7 @@ func (d *dereferencer) loadIRI(ctx context.Context, iri vocab.IRI) (maybeFull vo
 	}
 	if !d.IsLocalIRI(iri) && vocab.IsNil(maybeFull) {
 		maybeFull, err = d.c.CtxLoadIRI(ctx, iri)
-		if err == nil {
-			_, _ = d.s.Save(maybeFull)
-		} else {
+		if err != nil {
 			err = errors.Annotatef(err, "unable to fetch remote IRI")
 		}
 	}

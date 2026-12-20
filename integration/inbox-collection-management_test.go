@@ -107,9 +107,9 @@ func (i *inboxCollectionManagementTests) aRemoveActivityIsReceived() error {
 func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginCollection(ctx context.Context) error {
 	t := godog.T(ctx)
 
-	objectID := RemoteRootID.AddPath("link")
-	object := build.Link(
-		build.WithID(objectID),
+	linkID := RemoteRootID.AddPath("link")
+	linkObject := build.Link(
+		build.WithID(linkID),
 		build.WithHref("http://example.com"),
 	)
 
@@ -118,12 +118,13 @@ func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginColl
 		build.WithID(targetID),
 		build.WithTotalItems(1),
 		build.WithAttributedTo(i.Author.ID),
-		build.WithItems(object),
+		build.WithItems(linkObject),
 	)
 
 	st := Storage(WithMocks(Author, target))
 	ms := Remote(WithHandlers(
 		Handler(RemoteAuthorID, ServeItemHandler(t, nil, RemoteAuthor)),
+		Handler(linkID, ServeItemHandler(t, nil, linkObject)),
 	))
 
 	allowAllActors := func(actor, object vocab.Item) error {
@@ -149,7 +150,7 @@ func (i *inboxCollectionManagementTests) theObjectWillBeRemovedFromTheOriginColl
 	checks := BuildAssertions(
 		HasID(targetID),
 		HasType(vocab.CollectionType),
-		DoesNotHaveItem(object),
+		DoesNotHaveItem(linkObject),
 		HasTotalItems(0),
 	)
 

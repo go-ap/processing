@@ -52,6 +52,7 @@ func (i *inboxContentManagementTests) aCreateActivityIsReceived() error {
 		build.WithAudience(vocab.PublicNS),
 		build.WithSourceContent("Lorem ipsum dolor sic amet"),
 		build.WithSourceMediaType("text/markdown"),
+		build.WithAttributedTo(RemoteAuthorID),
 	)
 
 	i.Activity = build.Create(

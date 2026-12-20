@@ -53,7 +53,7 @@ func (p P) ProcessServerActivity(it vocab.Item, author vocab.Actor, receivedIn v
 // ProcessInboxDelivery processes an incoming activity received in an actor's Inbox collection.
 // It propagates the activity to all local actors, and if among them there are collections, they get
 // dereferenced and their members local *and* remote get forwarded a copy of the activity.
-func (p *processor) ProcessInboxDelivery(act vocab.Item, receivedIn vocab.IRI, firstDelivery bool) error {
+func (p *processor) ProcessInboxDelivery(ctx context.Context, act vocab.Item, receivedIn vocab.IRI, firstDelivery bool) error {
 	recipients := p.BuildInboxRecipientsList(act, receivedIn)
 	fromLocalCollections := p.BuildLocalCollectionsRecipients(act, receivedIn)
 
@@ -72,7 +72,7 @@ func (p *processor) ProcessInboxDelivery(act vocab.Item, receivedIn vocab.IRI, f
 	}
 
 	if firstDelivery {
-		if err := p.ForwardFromInbox(act, toForward...); err != nil {
+		if err := p.ForwardFromInbox(ctx, act, toForward...); err != nil {
 			p.l.WithContext(lw.Ctx{"err": err}).Warnf("errors when forwarding to remote actors")
 		}
 	}
@@ -109,7 +109,7 @@ func (p *processor) ProcessInboxDelivery(act vocab.Item, receivedIn vocab.IRI, f
 // recursing through the linked objects (in case these addressees were purposefully amended by or via the client).
 //
 // The server MAY filter its delivery targets according to implementation-specific rules (for example, spam filtering).
-func (o *options) ForwardFromInbox(it vocab.Item, remoteRecipients ...vocab.Item) error {
+func (o *options) ForwardFromInbox(ctx context.Context, it vocab.Item, remoteRecipients ...vocab.Item) error {
 	if len(remoteRecipients) == 0 {
 		return nil
 	}
@@ -117,7 +117,7 @@ func (o *options) ForwardFromInbox(it vocab.Item, remoteRecipients ...vocab.Item
 	if !o.ObjectShouldBeInboxForwarded(it, 3) {
 		return nil
 	}
-	return o.disseminateToRemoteCollections(it, vocab.ItemCollection(remoteRecipients).IRIs()...)
+	return o.disseminateToRemoteCollections(ctx, it, vocab.ItemCollection(remoteRecipients).IRIs()...)
 }
 
 // ObjectShouldBeInboxForwarded checks if the last remaining rules for forwarding from an inbox are fulfilled.

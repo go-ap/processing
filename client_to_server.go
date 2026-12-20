@@ -60,7 +60,7 @@ func (p *P) ProcessClientActivity(it vocab.Item, author vocab.Actor, receivedIn 
 //
 // Additional recommendation from the ActivityPub mailing list: Activities addressed to `Public` usually appear
 // only in the inboxes of actors that follow the activity's `actor` property.
-func (p *processor) ProcessOutboxDelivery(act vocab.Item, receivedIn vocab.IRI) error {
+func (p *processor) ProcessOutboxDelivery(ctx context.Context, act vocab.Item, receivedIn vocab.IRI) error {
 	recipients := p.BuildOutboxRecipientsList(act, receivedIn)
 	if len(recipients) == 0 {
 		return nil
@@ -71,7 +71,7 @@ func (p *processor) ProcessOutboxDelivery(act vocab.Item, receivedIn vocab.IRI) 
 	if err := p.AddToLocalCollections(act, append(recipients, replyToCollections...)...); err != nil {
 		p.l.WithContext(lw.Ctx{"err": err}).Errorf("unable to add to local collections")
 	}
-	if err := p.AddToRemoteCollections(act, recipients...); err != nil {
+	if err := p.AddToRemoteCollections(ctx, act, recipients...); err != nil {
 		p.l.WithContext(lw.Ctx{"err": err}).Errorf("unable to add to remote collections")
 	}
 

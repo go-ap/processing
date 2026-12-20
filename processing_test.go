@@ -150,7 +150,12 @@ func ExampleP_ProcessActivity_in_inbox() {
 		// The incoming activity's Actor needs to match the authorized
 		// one from above.
 		build.WithActor(authorized),
-		build.WithObject(build.Note(build.WithID("http://example.com/~jdoe/note-1"))),
+		build.WithObject(
+			build.Note(
+				build.WithID("http://example.com/~jdoe/note-1"),
+				build.WithAttributedTo(vocab.IRI("http://example.com/~jdoe")),
+			),
+		),
 	)
 
 	// The processor needs to know the URL on which the current request has

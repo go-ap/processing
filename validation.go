@@ -86,7 +86,7 @@ func IRIBelongsToActor(iri vocab.IRI, actor vocab.Actor) bool {
 
 func (p *P) ValidateActivity(a vocab.Item, author vocab.Actor, receivedIn vocab.IRI) error {
 	ctx := context.Background()
-	vv := validator{options: p.options}
+	vv := validator{options: p.options, persistItems: true}
 	_, err := vv.validate(ctx, a, author, receivedIn)
 	return err
 }

@@ -79,7 +79,9 @@ func (o *options) IsLocal(i vocab.Item) bool {
 
 func (o *options) IsLocalIRI(iri vocab.IRI) bool {
 	if o.localIRICheckFn != nil {
-		return o.localIRICheckFn(iri)
+		if o.localIRICheckFn(iri) {
+			return true
+		}
 	}
 
 	for _, baseIRI := range o.baseIRI {
@@ -87,6 +89,7 @@ func (o *options) IsLocalIRI(iri vocab.IRI) bool {
 			return true
 		}
 	}
+
 	return false
 }
 
@@ -122,7 +125,7 @@ func New(o ...OptionFn) *P {
 	}
 
 	if p.s != nil {
-		p.objectAuthCheckFn = authorAuthorizationCheck(p.s)
+		p.objectAuthCheckFn = authorAuthorizationCheck(&p.options)
 	}
 
 	return &p
@@ -447,4 +450,9 @@ func GeoSocialEventsIntransitiveActivity(l WriteStore, act vocab.Item) (vocab.It
 func OffersActivity(l WriteStore, act *vocab.Activity) (*vocab.Activity, error) {
 	// TODO(marius):
 	return act, errors.NotImplementedf("Processing %s activity is not implemented", act.GetType())
+}
+
+func (o *options) DereferenceItem(ctx context.Context, it vocab.Item) (vocab.Item, error) {
+	d := dereferencer{options: *o}
+	return d.Load(ctx, it)
 }

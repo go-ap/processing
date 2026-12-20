@@ -14,7 +14,7 @@ import (
 // AddToRemoteCollections handles the dissemination of the received it Activity to the local collections,
 // it is addressed to:
 //   - the recipients' Inboxes
-func (o *options) AddToRemoteCollections(it vocab.Item, recipients ...vocab.Item) error {
+func (o *options) AddToRemoteCollections(ctx context.Context, it vocab.Item, recipients ...vocab.Item) error {
 	if !o.IsLocalIRI(it.GetLink()) {
 		return errors.Newf("trying to disseminate remote activity %s to remote collection:", it.GetLink())
 	}
@@ -30,7 +30,7 @@ func (o *options) AddToRemoteCollections(it vocab.Item, recipients ...vocab.Item
 		defer o.l.Debugf("Finished dissemination to remote collections.")
 	}
 
-	return o.disseminateToRemoteCollections(it, remoteRecipients.IRIs()...)
+	return o.disseminateToRemoteCollections(ctx, it, remoteRecipients.IRIs()...)
 }
 
 const (
@@ -47,7 +47,7 @@ func retryFn(retries int, fn ssm.Fn) ssm.Fn {
 	return ssm.Retry(retries, ssm.BackOff(baseWaitTime, ssm.Jitter(jitterDelay, ssm.Linear(multiplier)), fn))
 }
 
-func (o *options) disseminateToRemoteCollections(it vocab.Item, iris ...vocab.IRI) error {
+func (o *options) disseminateToRemoteCollections(ctx context.Context, it vocab.Item, iris ...vocab.IRI) error {
 	if len(iris) == 0 {
 		return nil
 	}
@@ -78,7 +78,7 @@ func (o *options) disseminateToRemoteCollections(it vocab.Item, iris ...vocab.IR
 				delay = time.Since(start)
 			}()
 			ll := o.l.WithContext(lw.Ctx{"to": col, "retry": currentRetry, "delay": delay.String()})
-			obIRI, act, err := o.c.CtxToCollection(context.TODO(), it, col)
+			obIRI, act, err := o.c.CtxToCollection(ctx, it, col)
 			if err != nil {
 				ll.WithContext(lw.Ctx{"err": err}).Warnf("Unable to disseminate activity")
 				switch {
@@ -180,7 +180,7 @@ func (o *options) disseminateToLocalCollections(it vocab.Item, iris ...vocab.IRI
 		state := func(ctx context.Context) ssm.Fn {
 			ll.Debugf("Saving to local collection")
 			if err := o.AddItemToCollection(col, it); err != nil {
-				ll.WithContext(lw.Ctx{"err": err}).Warnf("Unable to disseminate activity")
+				ll.WithContext(lw.Ctx{"err": err, "col": col.GetLink()}).Warnf("Unable to add activity to collection")
 			}
 
 			var next []ssm.Fn
@@ -215,7 +215,7 @@ func (o *options) disseminateToLocalCollections(it vocab.Item, iris ...vocab.IRI
 						ll = ll.WithContext(lw.Ctx{"to": newCol})
 						ll.Debugf("Disseminate to local sharedInbox collection")
 						if err := o.AddItemToCollection(newCol, it); err != nil {
-							ll.WithContext(lw.Ctx{"err": err}).Warnf("Unable to disseminate activity")
+							ll.WithContext(lw.Ctx{"err": err, "col": newCol.GetLink()}).Warnf("Unable to add activity to collection")
 						}
 						return ssm.End
 					}

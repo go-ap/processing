@@ -588,7 +588,6 @@ func (o *deliveryOutboxTests) theActivityIsDisseminatedToTheSharedInbox(ctx cont
 		WithClientActorKey(Author, Ed2559Key), WithClientTestingT(t),
 		WithHandlers(Handler(sharedInboxActor1.ID, ServeItemHandler(t, nil, sharedInboxActor1))),
 		WithHandlers(Handler(sharedInboxActor2.ID, ServeItemHandler(t, nil, sharedInboxActor2))),
-		WithHandlers(Handler(RemoteAuthor.ID, ServeItemHandler(t, nil, RemoteAuthor))),
 		WithHandlers(Handler(vocab.Inbox.IRI(RemoteRootID), ReceivedActivityIdenticalTo(t, o.Activity))),
 	)
 
