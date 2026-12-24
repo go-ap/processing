@@ -128,7 +128,7 @@ func (i *inboxGeneralTests) anActivityWithALocalCollectionAsARecipientIsReceived
 		build.WithItems(actor1, actor2, localActor),
 	)
 
-	i.st = Storage(WithMocks(Author, RemoteAuthor, /*actor1, actor2, */ localActor, followers))
+	i.st = Storage(WithMocks(Author, RemoteAuthor /*,actor1, actor2 */, localActor, followers))
 
 	i.ReceivedIn = vocab.Inbox.IRI(Author)
 	i.Activity = build.Announce(
@@ -148,17 +148,11 @@ func (i *inboxGeneralTests) theActivityIsForwardedToTheRemoteActorsPartOfCollect
 	mp := MockPlumbing{}
 
 	t := godog.T(ctx)
-	//actor1ID := RemoteAuthorID.AddPath("actor1")
-	//actor2ID := RemoteAuthorID.AddPath("actor2")
 
-	rem := Remote(
-		//WithHandlers(Handler(vocab.Inbox.IRI(actor1ID), ReceivedActivityIdenticalTo(t, i.Activity))),
-		//WithHandlers(Handler(vocab.Inbox.IRI(actor2ID), ReceivedActivityIdenticalTo(t, i.Activity))),
-	)
+	rem := Remote()
 
 	p := mp.InitP(
 		processing.WithStorage(i.st),
-		//WithClientActorKey(RemoteAuthor, rsaKey),
 		WithRemote(rem),
 	)
 

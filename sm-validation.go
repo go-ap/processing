@@ -141,8 +141,7 @@ func (v *validator) validate(ctx context.Context, act vocab.Item, authorized voc
 			return nil, err
 		}
 	case vocab.Outbox:
-		// NOTE(marius): check for equality between author and activity Actors
-		if !v.actorAllowedOutboxAccess(authorizedID, v.receivingActor.GetID()) {
+		if !v.actorAllowedOutboxAccess(authorizedID, receivedIn) {
 			return nil, errors.Unauthorizedf("actor is not authorized to access %s collection", receivedIn)
 		}
 
@@ -433,22 +432,19 @@ func (v *validator) actorAllowedInboxAccess(authorized vocab.IRI, receivedIn voc
 	if v.skipValidationOnInboundCollections {
 		return true
 	}
-	inbox, err := v.s.Load(receivedIn, filters.WithMaxCount(0))
-	if err != nil {
-		return false
-	}
-
-	if hasRecipients, ok := inbox.(vocab.HasRecipients); ok {
-		recipientIRIs := hasRecipients.Recipients().IRIs()
-		if !recipientIRIs.Contains(authorized) && !recipientIRIs.Contains(vocab.PublicNS) {
-			return false
-		}
+	if v.collectionAuthCheckFn != nil {
+		err := v.collectionAuthCheckFn(authorized, receivedIn)
+		return err == nil
 	}
 	return true
 }
 
-func (v *validator) actorAllowedOutboxAccess(authorized vocab.IRI, actor vocab.IRI) bool {
-	return authorized.Equal(actor)
+func (v *validator) actorAllowedOutboxAccess(authorized vocab.IRI, receivedIn vocab.IRI) bool {
+	if v.collectionAuthCheckFn != nil {
+		err := v.collectionAuthCheckFn(authorized, receivedIn)
+		return err == nil
+	}
+	return true
 }
 
 func (v *validator) actorHasBlockedFn(blocker vocab.Item) func(vocab.Item) bool {

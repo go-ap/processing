@@ -53,7 +53,10 @@ func ExampleP_ProcessActivity_in_outbox() {
 		build.WithID("http://example.com/~jdoe"),
 		build.WithOutbox(vocab.IRI("http://example.com/~jdoe/outbox")),
 	)
-	outbox := build.OrderedCollection(build.WithID(vocab.Outbox.IRI(authorized)))
+	outbox := build.OrderedCollection(
+		build.WithID(vocab.Outbox.IRI(authorized)),
+		build.WithAttributedTo(authorized.ID),
+	)
 
 	// We save the relevant actor and its outbox locally
 	_, _ = storage.Save(authorized)

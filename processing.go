@@ -62,8 +62,14 @@ type options struct {
 	// created during the processing of **client** activities.
 	actorKeyGenFn vocab.WithActorFn
 
+	// objectAuthCheckFn checks if an actor is allowed write access to an object
 	objectAuthCheckFn ActorObjectAuthChecker
 
+	// collectionAuthCheckFn checks if an actor is allowed write access to a collection
+	collectionAuthCheckFn ActorObjectAuthChecker
+
+	// timeNowFn is used to get the current time for published, updated and deleted properties
+	// of activities and objects.
 	timeNowFn TimeNow
 }
 
@@ -123,9 +129,16 @@ func New(o ...OptionFn) *P {
 	for _, fn := range o {
 		fn(&p.options)
 	}
-
-	if p.s != nil {
-		p.objectAuthCheckFn = authorAuthorizationCheck(&p.options)
+	if p.options.s != nil {
+		if p.objectAuthCheckFn == nil {
+			p.objectAuthCheckFn = authorAuthorizationCheck(&p.options)
+		}
+		if p.collectionAuthCheckFn == nil {
+			p.collectionAuthCheckFn = collectionAuthorizationCheck(&p.options)
+		}
+	} else {
+		p.objectAuthCheckFn = emptyAuthorizationCheck
+		p.collectionAuthCheckFn = emptyAuthorizationCheck
 	}
 
 	return &p
@@ -245,6 +258,16 @@ func WithAuthorizationCheckFn(fn ActorObjectAuthChecker) OptionFn {
 	return func(o *options) {
 		if fn != nil {
 			o.objectAuthCheckFn = fn
+		}
+	}
+}
+
+// WithCollectionAuthorizationCheck configures an external function that is used to check if an actor is
+// permitted to operate on a collection.
+func WithCollectionAuthorizationCheck(fn ActorObjectAuthChecker) OptionFn {
+	return func(o *options) {
+		if fn != nil {
+			o.collectionAuthCheckFn = fn
 		}
 	}
 }

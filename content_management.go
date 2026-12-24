@@ -74,10 +74,15 @@ func defaultIDGenerator(base vocab.IRI) IDGenerator {
 	}
 }
 
+func emptyAuthorizationCheck(_, _ vocab.Item) error {
+	return nil
+}
+
 func authorAuthorizationCheck(o *options) func(actor, ob vocab.Item) error {
 	d := dereferencer{options: *o}
 	return func(actor, ob vocab.Item) (err error) {
 		if vocab.IsIRI(ob) {
+			// NOTE(marius): we're dereferencing remote objects in case they have the actor as an author.
 			ob, err = d.Load(context.Background(), ob)
 			if err != nil {
 				return err
@@ -106,8 +111,43 @@ func authorAuthorizationCheck(o *options) func(actor, ob vocab.Item) error {
 	}
 }
 
-func emptyAuthorizationCheck(_, _ vocab.Item) error {
-	return nil
+func collectionAuthorizationCheck(o *options) func(actor, ob vocab.Item) error {
+	return func(actor, col vocab.Item) (err error) {
+		if vocab.IsNil(col) {
+			return nil
+		}
+		actorIRI := actor.GetID()
+		if !vocab.IsNil(actor) {
+			colIRI := col.GetLink()
+			switch {
+			case IsInbox(colIRI):
+				if !vocab.PublicNS.Equal(actorIRI) {
+					return nil
+				}
+			case IsOutbox(colIRI):
+				if !vocab.PublicNS.Equal(actorIRI) {
+					if vocab.IsIRI(col) {
+						col, err = o.s.Load(colIRI, filters.WithMaxCount(1))
+						if err != nil {
+							return err
+						}
+					}
+
+					allowedIRIs := make(vocab.IRIs, 0)
+					_ = vocab.OnObject(col, func(ob *vocab.Object) error {
+						return vocab.OnItem(ob.AttributedTo, func(act vocab.Item) error {
+							return allowedIRIs.Append(act.GetLink())
+						})
+					})
+
+					if allowedIRIs.Contains(actorIRI) {
+						return nil
+					}
+				}
+			}
+		}
+		return errors.Unauthorizedf("actor is not allowed write to collection %s", col.GetLink())
+	}
 }
 
 func SetIDIfMissing(it vocab.Item, parentActivity vocab.Item, createIDFn IDGenerator) error {
