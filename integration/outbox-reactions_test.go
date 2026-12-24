@@ -205,3 +205,71 @@ func Test_Outbox_Reactions(t *testing.T) {
 		Options:             &opts,
 	}.Run()
 }
+
+func Test_Outbox_Block(t *testing.T) {
+	mp := MockPlumbing{}
+
+	person1 := build.Person(
+		build.WithID(RootID.AddPath("actors/person-1")),
+		build.WithPreferredUsername("jdoe"),
+		build.WithName("John Doe"),
+		build.WithAudience(vocab.PublicNS),
+		build.WithAttributedTo(Author.ID),
+		build.WithInbox(),
+		build.WithOutbox(),
+		build.WithFollowing(),
+		build.WithFollowers(),
+		build.WithLiked(),
+		build.WithLikes(),
+		build.WithShares(),
+		build.WithReplies(),
+		build.WithSharedInbox(vocab.Inbox.IRI(RootID)),
+	)
+
+	person3 := build.Person(
+		build.WithID(RootID.AddPath("actors/person-3")),
+		build.WithPreferredUsername("alice"),
+		build.WithContent("lorem ipsum dolor sic amet"),
+		build.WithAudience(vocab.PublicNS),
+		build.WithInbox(),
+		build.WithOutbox(),
+		build.WithFollowing(),
+		build.WithFollowers(),
+		build.WithShares(),
+	)
+
+	t.Run("Block", func(t *testing.T) {
+		block4 := build.Block(
+			build.WithActor(person1.ID),
+			build.WithObject(person3.ID),
+		)
+
+		st := Storage(WithMocks(Author, person1, person3))
+		p := mp.InitP(processing.WithStorage(st))
+
+		act, err := p.ProcessActivity(block4, *person1, vocab.Outbox.IRI(person1))
+
+		blockAssert := TestAssertions{
+			HasID(mp.ShiftIRI()),
+			HasType(block4.Type),
+			HasActor(person1.ID),
+			HasObject(person3.ID),
+			WasPublished(mp.PopTime()),
+		}
+		blockAssert.Run(t, act, err)
+
+		blockedIRI := processing.BlockedCollection.IRI(person1)
+		col, err := st.Load(blockedIRI)
+		if err != nil {
+			t.Errorf("Unexpected error when loading %s: %v", blockedIRI, err)
+		}
+		blockedColAssert := TestAssertions{
+			HasID(blockedIRI),
+			HasType(vocab.OrderedCollectionType),
+			HasAttributedTo(person1.ID),
+			HasTotalItems(1),
+			HasItem(person3.ID),
+		}
+		blockedColAssert.Run(t, col, err)
+	})
+}

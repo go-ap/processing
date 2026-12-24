@@ -531,7 +531,6 @@ func (o *deliveryOutboxTests) theBlockedObjectGetsRemovedFromTheRecipientsList(c
 	nonBlockedActor := makePerson(RemoteRootID.AddPath("non-blocked"), "Non Blocked")
 	o.mr = Remote(
 		WithClientActorKey(Author, Ed2559Key), WithClientTestingT(t),
-		WithHandlers(Handler(RemoteAuthor.ID, ServeItemHandler(t, nil, RemoteAuthor))),
 		WithHandlers(Handler(nonBlockedActor.ID, ServeItemHandler(t, nil, nonBlockedActor))),
 		WithHandlers(
 			Handler(vocab.Inbox.IRI(nonBlockedActor), ReceivedActivityMatches(t, func(t TestingT, item vocab.Item) {

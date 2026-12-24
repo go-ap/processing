@@ -51,9 +51,10 @@ var (
 	HasType                 = mocks.HasType
 	HasExactItems           = mocks.HasExactItems
 	HasTotalItems           = mocks.HasTotalItems
+	HasItem                 = mocks.HasItem
 	WasPublished            = mocks.WasPublished
-	RequestObject           = mocks.RequestObject
 	HasActor                = mocks.HasActor
+	HasObject               = mocks.HasObject
 	HasAttributedTo         = mocks.HasAttributedTo
 	HasTo                   = mocks.HasTo
 	HasBto                  = mocks.HasBto
@@ -71,6 +72,17 @@ var (
 	WithClientTestingT = mocks.WithClientTestingT
 	CheckObject        = mocks.CheckObject
 )
+
+func EqualsIRI(iri vocab.IRI) ItemAssertFn {
+	return func(t TestingT, it vocab.Item) {
+		if !vocab.IsIRI(it) {
+			t.Errorf("item is not an IRI")
+		}
+		if !iri.Equal(it.GetLink()) {
+			t.Errorf("IRI %s different than expected %s", it, iri)
+		}
+	}
+}
 
 func HasName[T ~string | vocab.NaturalLanguageValues](cont T) ItemAssertFn {
 	return mocks.HasName[T](cont)

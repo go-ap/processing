@@ -59,12 +59,6 @@ func (p *processor) ProcessActivity(ctx context.Context, act vocab.Item, author 
 	}
 
 	var err error
-	_ = vocab.OnObject(act, func(act *vocab.Object) error {
-		if act.Published.IsZero() {
-			act.Published = p.timeNowFn()
-		}
-		return nil
-	})
 
 	// TODO(marius): this does not work correctly if act.Object is an ItemCollection
 	//  First we process the activity to effect whatever changes we need to on the activity properties.
@@ -108,6 +102,13 @@ func (p *processor) ProcessActivity(ctx context.Context, act vocab.Item, author 
 	if err != nil {
 		return act, err
 	}
+
+	_ = vocab.OnObject(act, func(act *vocab.Object) error {
+		if act.Published.IsZero() {
+			act.Published = p.timeNowFn()
+		}
+		return nil
+	})
 
 	// NOTE(marius): Making a local copy of the activity in order to not lose information
 	// that could be required later in the processing logic.

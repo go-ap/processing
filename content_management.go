@@ -124,16 +124,25 @@ func SetIDIfMissing(it vocab.Item, parentActivity vocab.Item, createIDFn IDGener
 			return err
 		}
 		if u.Scheme == "" || u.Host == "" {
-			return errors.Newf("generated id is invalid: %s", id)
+			return errors.Newf("generated ID is invalid: %s", id)
 		}
-		if vocab.EmptyIRI.Equal(it.GetID()) {
-			// NOTE(marius): if the createIDFn didn't set the ID itself, we set it.
-			// This feels a bit redundant at the moment, especially since we can get the ID with it.GetID() if we need it.
-			// A potential solution is to remove the ID from the return value of the createIDFn and expect the funciton
-			// to always set it.
-			return vocab.OnObject(it, setID(id))
+		if !vocab.EmptyIRI.Equal(it.GetID()) {
+			return nil
 		}
-		return nil
+		// NOTE(marius): if the createIDFn didn't set the ID itself, we set it.
+		// This feels a bit redundant at the moment, especially since we can get the ID with it.GetID() if we need it.
+		// A potential solution is to remove the ID from the return value of the createIDFn and expect the funciton
+		// to always set it.
+		if vocab.IsLink(it) {
+			return vocab.OnLink(it, func(lnk *vocab.Link) error {
+				lnk.ID = id
+				return nil
+			})
+		}
+		return vocab.OnObject(it, func(ob *vocab.Object) error {
+			ob.ID = id
+			return nil
+		})
 	})
 }
 
@@ -628,7 +637,7 @@ func (o *options) updateUpdateActivityObject(it vocab.Item) error {
 }
 
 func (o *options) updateObjectForCreate(it vocab.Item, act vocab.Item) error {
-	if act == nil || vocab.IsNil(it) {
+	if vocab.IsNil(act) || vocab.IsNil(it) {
 		return nil
 	}
 
@@ -699,14 +708,17 @@ func (o *options) updateObjectForCreate(it vocab.Item, act vocab.Item) error {
 		// of storing them inline in the current Object.
 		return o.createNewTags(ob.Tag, it)
 	})
+
 }
 
 // updateCreateActivityObject updates the activity and object's recipients.
-func (o *options) updateCreateActivityObject(ob vocab.Item, act vocab.Item) error {
-	if vocab.IsLink(ob) {
-		return nil
+func (o *options) updateCreateActivityObject(it vocab.Item, act vocab.Item) error {
+	if vocab.IsLink(it) {
+		// NOTE(marius): if the object is a Link we just set its ID
+		return SetIDIfMissing(it, act, o.createIDFn)
 	}
-	return o.updateObjectForCreate(ob, act)
+
+	return o.updateObjectForCreate(it, act)
 }
 
 // DeleteActivity

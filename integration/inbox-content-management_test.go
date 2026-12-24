@@ -92,7 +92,8 @@ func (i *inboxContentManagementTests) processingIsSuccessfulAndObjectMatches(ctx
 	checks := BuildAssertions(
 		HasID(RemoteAuthor.ID.AddPath("create")),
 		HasType(vocab.CreateType),
-		RequestObject(
+		WasPublished(mp.PopTime),
+		HasObject(
 			HasID(RemoteAuthorID.AddPath("brand-new")),
 			HasType(vocab.ArticleType),
 			WasPublished(mp.PopTime),
@@ -167,7 +168,7 @@ func (i *inboxContentManagementTests) theObjectIsFullyReplacedByTheActivitysObje
 		HasID(RemoteAuthor.ID.AddPath("upd-1")),
 		HasType(vocab.UpdateType),
 		WasPublished(mp.PopTime),
-		RequestObject(
+		HasObject(
 			HasID(original.ID),
 			HasType(nil),
 			// Name was replaced with nil
@@ -295,7 +296,7 @@ func (i *inboxContentManagementTests) theObjectIsReplacedWithATombstone(ctx cont
 	checks := BuildAssertions(
 		HasID(RemoteRootID.AddPath("delete")),
 		HasType(vocab.DeleteType),
-		RequestObject(
+		HasObject(
 			HasID(toDelete.ID),
 			HasType(vocab.TombstoneType),
 			HasFormerType(vocab.NoteType),
@@ -389,7 +390,7 @@ func Test_Inbox_Update(t *testing.T) {
 					HasID(updateID),
 					HasType(vocab.UpdateType),
 					//WasPublished(mp.PopTime),
-					RequestObject(
+					HasObject(
 						HasID(original.ID),
 						HasType(nil),
 						//WasUpdated(mp.PopTime),

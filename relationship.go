@@ -151,7 +151,7 @@ func (p *processor) UndoRelationshipManagement(ctx context.Context, toUndo *voca
 		}
 	}
 
-	deref := dereferencer{localIRICheckFn: p.localIRICheckFn, c: p.c, s: p.s}
+	deref := dereferencer{options: p.options}
 
 	// NOTE(marius): when this is just an IRI, we try to dereference it.
 	//  This should probably be done at validation time.

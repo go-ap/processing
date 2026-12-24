@@ -93,7 +93,7 @@ func (p *processor) AppreciationActivity(ctx context.Context, act *vocab.Activit
 			}
 			for col, iris := range colToAdd {
 				for _, iri := range iris {
-					if err := p.AddItemToCollection(col, iri); err != nil {
+					if err = p.AddItemToCollection(col, iri); err != nil {
 						errs = append(errs, errors.Annotatef(err, "Unable to save %s to collection %s", iris, col))
 					}
 				}
@@ -257,14 +257,15 @@ func (p *processor) BlockActivity(ctx context.Context, act *vocab.Activity, rece
 		return act, errors.BadRequestf("Activity has wrong type %s, expected %s", act.Type, vocab.BlockType)
 	}
 
-	obIRI := act.Object.GetLink()
-	// Remove object from any recipients collections
-	act.To.Remove(obIRI)
-	act.CC.Remove(obIRI)
-	act.Bto.Remove(obIRI)
-	act.BCC.Remove(obIRI)
+	colIRI := BlockedCollection.IRI(act.Actor)
+	if err := p.saveCollectionObjectForParent(act.Actor, colIRI); err != nil {
+		return act, err
+	}
 
-	return act, p.AddItemToCollection(BlockedCollection.IRI(act.Actor), act.Object)
+	// TODO(marius): do something sensible with these errors, they shouldn't stop execution,
+	//               but they are still good to know
+	_ = p.addActivityObjectToHiddenCollection(act, colIRI)
+	return act, nil
 }
 
 // FlagActivity
@@ -321,6 +322,18 @@ func (p *processor) IgnoreActivity(ctx context.Context, act *vocab.Activity, _ v
 		return act, errors.BadRequestf("Activity has wrong type %s, expected %s", act.Type, vocab.IgnoreType)
 	}
 
+	colIRI := IgnoredCollection.IRI(act.Actor)
+	if err := p.saveCollectionObjectForParent(act, colIRI); err != nil {
+		return act, err
+	}
+
+	// TODO(marius): do something sensible with these errors, they shouldn't stop execution,
+	//               but they are still good to know
+	_ = p.addActivityObjectToHiddenCollection(act, colIRI)
+	return act, nil
+}
+
+func (o *options) addActivityObjectToHiddenCollection(act *vocab.Activity, colIRI vocab.IRI) error {
 	obIRI := act.Object.GetLink()
 	// Remove object from any recipients collections
 	act.To.Remove(obIRI)
@@ -328,5 +341,7 @@ func (p *processor) IgnoreActivity(ctx context.Context, act *vocab.Activity, _ v
 	act.Bto.Remove(obIRI)
 	act.BCC.Remove(obIRI)
 
-	return act, p.AddItemToCollection(IgnoredCollection.IRI(act.Actor), act.Object)
+	return vocab.OnItem(act.Object, func(it vocab.Item) error {
+		return o.AddItemToCollection(colIRI, act.Object)
+	})
 }

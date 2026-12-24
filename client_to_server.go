@@ -147,12 +147,12 @@ func (o *options) BuildOutboxRecipientsList(it vocab.Item, receivedIn vocab.IRI)
 		// NOTE(marius): we use this to determine if we group actors by sharedInbox
 	}
 
-	_ = allRecipients.Append(aggregateRecipients(o, actor, activityIsPublic, activityRecipients)...)
+	_ = allRecipients.Append(o.aggregateRecipients(actor, activityIsPublic, activityRecipients)...)
 
 	return allRecipients
 }
 
-func aggregateRecipients(o *options, actor vocab.Item, activityIsPublic bool, activityRecipients vocab.ItemCollection) vocab.ItemCollection {
+func (o *options) aggregateRecipients(actor vocab.Item, activityIsPublic bool, activityRecipients vocab.ItemCollection) vocab.ItemCollection {
 	actorHasBlocked := o.actorHasBlockedFn(actor)
 	actorGetSharedInbox := func(act *vocab.Actor) (vocab.IRI, bool) {
 		if act == nil || act.Endpoints == nil || vocab.IsNil(act.Endpoints.SharedInbox) || o.IsLocalIRI(act.ID) {
@@ -161,10 +161,14 @@ func aggregateRecipients(o *options, actor vocab.Item, activityIsPublic bool, ac
 		return act.Endpoints.SharedInbox.GetLink(), true
 	}
 
-	deref := dereferencer{localIRICheckFn: o.localIRICheckFn, c: o.c, s: o.s}
+	deref := dereferencer{options: *o}
 	ctx := context.TODO()
 
-	l := o.l.WithContext(lw.Ctx{"actor": actor.GetID()})
+	l := o.l
+	if vocab.IsNil(actor) {
+		actor = vocab.IRI("unknown-actor")
+	}
+	l = l.WithContext(lw.Ctx{"actor": actor.GetID()})
 	allRecipients := make(vocab.ItemCollection, 0, len(activityRecipients))
 	for _, rec := range activityRecipients {
 		recIRI := rec.GetLink()

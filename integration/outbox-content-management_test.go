@@ -191,6 +191,8 @@ func (o *outboxContentManagementTests) noPropertiesOfTheObjectAreUnset(ctx conte
 		return fmt.Errorf("received error: %w", err)
 	}
 
+	// NOTE(marius): pop the published time of the Update activity
+	_ = o.mp.PopTime()
 	checks := BuildAssertions(
 		HasID(RootID.AddPath("to-update")),
 		HasName("Lipsum name"),
@@ -272,7 +274,7 @@ func Test_Outbox_Create(t *testing.T) {
 				),
 				TestFns: TestAssertions{
 					HasActor(HasID(Author.ID)),
-					RequestObject(HasAttributedTo(Author.ID)),
+					HasObject(HasAttributedTo(Author.ID)),
 				},
 			},
 			TestPair{
@@ -301,7 +303,7 @@ func Test_Outbox_Create(t *testing.T) {
 					HasBto(vocab.IRIs{"http://example.com/bto/a1", "http://example.com/bto/o1"}),
 					HasCC(vocab.IRIs{"http://example.com/cc/a1", "http://example.com/cc/o1"}),
 					HasBCC(vocab.IRIs{"http://example.com/bcc/a1", "http://example.com/bcc/o1"}),
-					RequestObject(
+					HasObject(
 						HasTo(vocab.IRIs{"http://example.com/to/a1", "http://example.com/to/o1"}),
 						HasBto(vocab.IRIs{"http://example.com/bto/a1", "http://example.com/bto/o1"}),
 						HasCC(vocab.IRIs{"http://example.com/cc/a1", "http://example.com/cc/o1"}),
@@ -349,8 +351,8 @@ func Test_Outbox_Update(t *testing.T) {
 				TestFns: TestAssertions{
 					HasID(mp.ShiftIRI),
 					HasType(vocab.UpdateType),
-					//WasPublished(mp.PopTime),
-					RequestObject(
+					WasPublished(mp.PopTime),
+					HasObject(
 						WasUpdated(mp.PopTime),
 						// Original name
 						HasName(vocab.DefaultLangValue("Lipsum name")),
@@ -399,8 +401,8 @@ func Test_Outbox_Delete(t *testing.T) {
 					HasID(mp.ShiftIRI),
 					HasType(vocab.DeleteType),
 					HasActor(HasID(Author.ID)),
-					//WasPublished(mp.PopTime),
-					RequestObject(
+					WasPublished(mp.PopTime),
+					HasObject(
 						HasID(toDelete.ID),
 						HasType(vocab.TombstoneType),
 						HasFormerType(toDelete.Type),

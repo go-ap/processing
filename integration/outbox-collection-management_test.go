@@ -198,7 +198,7 @@ func Test_Outbox_Add(t *testing.T) {
 						HasID(mp.ShiftIRI),
 						HasType(vocab.AddType),
 						WasPublished(mp.PopTime),
-						RequestObject(HasID(noteID)),
+						HasObject(HasID(noteID)),
 					},
 				},
 			},

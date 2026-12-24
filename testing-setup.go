@@ -152,8 +152,9 @@ func (mp *MockPlumbing) nextTypeCount(typ vocab.ActivityVocabularyType) int {
 	if !ok {
 		vv = 0
 	}
-	mp.typCounts.Store(typ, vv)
-	return vv.(int)
+	v, _ := vv.(int)
+	mp.typCounts.Store(typ, v+1)
+	return v
 }
 
 func (mp *MockPlumbing) LocalIRI(i vocab.IRI) bool {

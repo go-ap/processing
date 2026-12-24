@@ -243,10 +243,10 @@ func (o *options) AddItemToCollection(col vocab.IRI, it vocab.Item) error {
 		return nil
 	}
 
-	deref := dereferencer{localIRICheckFn: o.localIRICheckFn, c: o.c, s: o.s}
+	deref := dereferencer{options: *o}
 	ctx := context.TODO()
 
-	lCtx := lw.Ctx{"col": col, "it": it.GetLink()}
+	lCtx := lw.Ctx{"col": col, "it": it.GetLink(), "typ": it.GetType()}
 	if vocab.IsIRI(it) && !o.IsLocal(it) {
 		// NOTE(marius): the fetching and saving of the remote item is a candidate for switching to async
 		if der, err := deref.Load(ctx, it); err != nil {

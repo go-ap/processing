@@ -60,11 +60,13 @@ func (p *processor) NotificationActivity(ctx context.Context, act *vocab.Activit
 		}
 		for col, iris := range colToAdd {
 			for _, iri := range iris {
-				if err := p.AddItemToCollection(col, iri); err != nil {
+				if err = p.AddItemToCollection(col, iri); err != nil {
 					errs = append(errs, errors.Annotatef(err, "Unable to save %s to collection %s", iris, col))
 				}
 			}
 		}
+		// TODO(marius): do something sensible with these errors, they shouldn't stop execution,
+		//               but they are still good to know
 		return errors.Join(errs...)
 	}
 

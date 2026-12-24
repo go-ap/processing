@@ -127,6 +127,7 @@ func TestProcessor_ProcessActivity(t *testing.T) {
 				HasID("http://example.com/c1"),
 				HasType(vocab.CreateType),
 				HasActor(Author),
+				WasPublished(mp.PopTime),
 				HasObject(
 					HasType(vocab.NoteType),
 					WasPublished(mp.PopTime),

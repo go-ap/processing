@@ -187,7 +187,7 @@ func (o *options) UpdateObjectID(move *vocab.Activity) (*vocab.Activity, error) 
 		return nil, ValidationError("Origin is not valid: is nil")
 	}
 
-	deref := dereferencer{localIRICheckFn: o.localIRICheckFn, c: o.c, s: o.s}
+	deref := dereferencer{options: *o}
 	ctx := context.TODO()
 
 	object, err := deref.Load(ctx, move.Object)

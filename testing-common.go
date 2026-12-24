@@ -784,18 +784,6 @@ func equalFlattened(w vocab.Item) ItemAssertFn {
 	}
 }
 
-func RequestObject(maybeItems ...any) ItemAssertFn {
-	return func(t TestingT, it vocab.Item) {
-		err := vocab.OnActivity(it, func(act *vocab.Activity) error {
-			BuildAssertions(maybeItems...).Run(t, act.Object)
-			return nil
-		})
-		if err != nil {
-			t.Errorf("Invalid Activity: %+v", err)
-		}
-	}
-}
-
 func HasOrigin(maybeItems ...any) ItemAssertFn {
 	return func(t TestingT, it vocab.Item) {
 		err := vocab.OnIntransitiveActivity(it, func(act *vocab.IntransitiveActivity) error {

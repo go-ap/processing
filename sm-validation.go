@@ -354,7 +354,7 @@ func (v *validator) validateLocalCollectionManagementActivity(ctx context.Contex
 		}
 	}
 
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
+	deref := dereferencer{options: v.options}
 
 	checkForActorPermissions := func(ob vocab.Item) error {
 		if len(ob.GetLink()) == 0 {
@@ -557,7 +557,7 @@ func (v *validator) validateActor(ctx context.Context, a, expected vocab.Item) (
 		return a, ValidationError("invalid Activity Actor with empty ID")
 	}
 
-	deref := dereferencer{localIRICheckFn: v.localIRICheckFn, c: v.c, s: v.s}
+	deref := dereferencer{options: v.options}
 
 	var err error
 	if a, err = deref.Load(ctx, actIRI); err != nil {
