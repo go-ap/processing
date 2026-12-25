@@ -74,8 +74,11 @@ func defaultIDGenerator(base vocab.IRI) IDGenerator {
 	}
 }
 
-func emptyAuthorizationCheck(_, _ vocab.Item) error {
-	return nil
+func emptyAuthorizationCheck(actor, ob vocab.Item) error {
+	if !vocab.PublicNS.Equal(actor.GetID()) {
+		return nil
+	}
+	return errors.Unauthorizedf("actor is not allowed access to object %s", ob.GetID())
 }
 
 func authorAuthorizationCheck(o *options) func(actor, ob vocab.Item) error {

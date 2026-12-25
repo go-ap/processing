@@ -129,16 +129,19 @@ func New(o ...OptionFn) *P {
 	for _, fn := range o {
 		fn(&p.options)
 	}
+
+	obAuthorizationCheck := emptyAuthorizationCheck
+	colAuthCheckFn := emptyAuthorizationCheck
 	if p.options.s != nil {
-		if p.objectAuthCheckFn == nil {
-			p.objectAuthCheckFn = authorAuthorizationCheck(&p.options)
-		}
-		if p.collectionAuthCheckFn == nil {
-			p.collectionAuthCheckFn = collectionAuthorizationCheck(&p.options)
-		}
-	} else {
-		p.objectAuthCheckFn = emptyAuthorizationCheck
-		p.collectionAuthCheckFn = emptyAuthorizationCheck
+		obAuthorizationCheck = authorAuthorizationCheck(&p.options)
+		colAuthCheckFn = collectionAuthorizationCheck(&p.options)
+	}
+
+	if p.objectAuthCheckFn == nil {
+		p.objectAuthCheckFn = obAuthorizationCheck
+	}
+	if p.collectionAuthCheckFn == nil {
+		p.collectionAuthCheckFn = colAuthCheckFn
 	}
 
 	return &p

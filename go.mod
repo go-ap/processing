@@ -8,9 +8,9 @@ require (
 	github.com/carlmjohnson/requests v0.26.3
 	github.com/cucumber/godog v0.16.0
 	github.com/dadrus/httpsig v0.12.0
-	github.com/go-ap/activitypub v0.0.0-20261223191506-5c3003f5d1f7
+	github.com/go-ap/activitypub v0.0.0-20261225113052-b7bbc95d8ffd
 	github.com/go-ap/errors v0.0.0-20261107170344-5391268d9d2c
-	github.com/go-ap/filters v0.0.0-20261223191858-6f47233c4be3
+	github.com/go-ap/filters v0.0.0-20261225113525-a5dc3217838d
 	github.com/go-ap/jsonld v0.0.0-20261107170435-a7bb5ba3f894
 	github.com/go-ap/storage-conformance-suite v0.0.0-20261223192336-e7440f4e57b9
 	github.com/google/go-cmp v0.7.0
@@ -18,6 +18,7 @@ require (
 )
 
 require (
+	git.sr.ht/~mariusor/cache v0.0.0-20260911160635-3a397efbb885 // indirect
 	git.sr.ht/~mariusor/go-xsd-duration v0.0.0-20220703122237-02e73435a078 // indirect
 	github.com/RoaringBitmap/roaring v1.9.4 // indirect
 	github.com/aymanbagabas/go-osc52/v2 v2.0.1 // indirect
@@ -33,6 +34,8 @@ require (
 	github.com/cucumber/gherkin/go/v42 v42.0.0 // indirect
 	github.com/cucumber/messages/go/v34 v34.2.0 // indirect
 	github.com/dunglas/httpsfv v1.1.2 // indirect
+	github.com/go-ap/client v0.0.0-20261225114047-df5bc52b69bb // indirect
+	github.com/go-ap/httpsig v0.0.0-20210714162115-62a09257db51 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/hashicorp/go-immutable-radix v1.3.1 // indirect
 	github.com/hashicorp/go-memdb v1.3.5 // indirect
@@ -59,6 +62,7 @@ require (
 	golang.org/x/crypto v0.62.0 // indirect
 	golang.org/x/mod v0.43.0 // indirect
 	golang.org/x/net v0.65.0 // indirect
+	golang.org/x/oauth2 v0.38.0 // indirect
 	golang.org/x/sys v0.51.0 // indirect
 	golang.org/x/term v0.49.0 // indirect
 	golang.org/x/text v0.45.0 // indirect
