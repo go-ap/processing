@@ -121,6 +121,7 @@ var (
 		actorKeyGenFn:   defaultKeyGenerator,
 		iriTyper:        pathTyper{},
 		timeNowFn:       defaultTimeNowFn,
+		async:           true,
 	}
 )
 
